@@ -82,7 +82,7 @@ DSH loader 会把行 `config` 原样传入 `apply(ctx, config)`（本机 B3 实�
 | `maxConcurrentRuns` | integer 1–10 | `5` | 同一插件实例内**跨 run** 并发上限（2026-11-12 新增）；超出 FIFO 排队（`exec.signal` abort 可退出、无 journal 副作用）；`SUSPENDED`/已收口不占槽；与单 run 内 `maxConcurrency≤3` 是两层不同上限 |
 | `defaultAgentOptions` | object | 无 | 子会话缺省模型路由 `{provider, model, reasoningEffort}`（节点 `input.agentOptions` 优先） |
 
-## 4. 工具契约（模型可见 4 个）
+## 4. 工具契约（共 12 个已注册工具：flow_* 5 + dag_* 4 + keeper_* 3）
 
 ### `flow_run`
 
@@ -113,6 +113,15 @@ interrupted/running/pending 节点重置后按拓扑序重试；已成功的 run
 
 参数：可选 `limit`（1–200，缺省 20）。列出 journal 目录中的 run（最近优先）。
 
+### 编排面（另 8 个已注册工具）
+
+- `flow_send` — 向某个 run 的节点子会话投递消息并等待其续轮（`runId` + `nodeId`）；属越界运行，不写 journal、不改 run 状态。
+- `dag_run` / `dag_status` / `dag_cancel` — DAG 递归面（`engineFace: dag`）：同样的 session-node 语义，但由内核编译并冻结
+  引擎面、返回 plan `tree` 投影、支持 `grants` 工具闭集与嵌套子计划；`dag_status` 另附 `waiting[]` 只读等待表。
+- `dag_subplan_run` — 自适应编排：仅活跃 adaptive 节点会话可调用，在同一 run/journal 的子计划帧内递归执行 child plan
+  （传 `plan` 或模板库 `template`），阻塞到子计划收口。
+- `keeper_compose` / `keeper_learn` / `keeper_guard` — 工具化编排：把意图确定性组装成可执行 flow DSL（three-step /
+  critic / fanout / custom / playbook）、从实际跑过的 run journal 固化与查询 playbook、查看工具层硬约束的状态与命中记录。
 ### 错误码（结构化，出现在 `error.code`）
 
 `E_DSL_INVALID`（DSL/变量/schema 子集违规，含 `violations[]`） · `E_NODE_FAILED` · `E_TIMEOUT` ·
