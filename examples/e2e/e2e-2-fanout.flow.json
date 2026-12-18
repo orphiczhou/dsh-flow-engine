@@ -1,0 +1,173 @@
+{
+  "id": "ure-e2e-2-fanout",
+  "title": "E2E-2 扇出汇聚：三路并行评审 → 汇合 → 计数 → 合并结论",
+  "variables": {
+    "request": "为一个内部会议纪要工具增加「导出为 Markdown 文件」按钮：一键导出、文件名含日期、失败时给用户提示。"
+  },
+  "limits": {
+    "nodeTimeoutMs": 300000,
+    "maxRunMs": 900000,
+    "maxNodes": 12,
+    "maxConcurrency": 3
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "title": "开始"
+    },
+    {
+      "id": "review_correctness",
+      "type": "session",
+      "title": "评审：正确性与边界",
+      "config": {
+        "prompt": "评审角度：正确性与边界。需求：{{vars.request}}\n请列出 2 条你最担心的正确性或边界问题，每条一句话，并给一个整体严重度。\n不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"findings\": [\"问题1\", \"问题2\"], \"severity\": \"low 或 medium 或 high\"}",
+        "agentOptions": {
+          "provider": "zai-coding-cn",
+          "model": "glm-5.3-flash",
+          "reasoningEffort": "low"
+        }
+      },
+      "io": {
+        "setVariables": {
+          "correctness": "@result.findings"
+        }
+      }
+    },
+    {
+      "id": "review_risk",
+      "type": "session",
+      "title": "评审：风险与安全",
+      "config": {
+        "prompt": "评审角度：风险与安全。需求：{{vars.request}}\n请列出 2 条你最担心的风险或安全问题，每条一句话，并给一个整体严重度。\n不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"findings\": [\"问题1\", \"问题2\"], \"severity\": \"low 或 medium 或 high\"}",
+        "agentOptions": {
+          "provider": "zai-coding-cn",
+          "model": "glm-5.3-flash",
+          "reasoningEffort": "low"
+        }
+      },
+      "io": {
+        "setVariables": {
+          "risks": "@result.findings"
+        }
+      }
+    },
+    {
+      "id": "review_test",
+      "type": "session",
+      "title": "评审：测试要点",
+      "config": {
+        "prompt": "评审角度：测试要点。需求：{{vars.request}}\n请列出 2 条上线前必须验证的测试要点，每条一句话，并给一个整体严重度。\n不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"findings\": [\"要点1\", \"要点2\"], \"severity\": \"low 或 medium 或 high\"}",
+        "agentOptions": {
+          "provider": "zai-coding-cn",
+          "model": "glm-5.3-flash",
+          "reasoningEffort": "low"
+        }
+      },
+      "io": {
+        "setVariables": {
+          "tests": "@result.findings"
+        }
+      }
+    },
+    {
+      "id": "join",
+      "type": "join",
+      "title": "汇合",
+      "config": {
+        "mode": "all"
+      }
+    },
+    {
+      "id": "tally",
+      "type": "code",
+      "title": "计数：问题总数",
+      "config": {
+        "fn": {
+          "name": "sum",
+          "args": [
+            {
+              "len": "@vars.correctness"
+            },
+            {
+              "len": "@vars.risks"
+            },
+            {
+              "len": "@vars.tests"
+            }
+          ]
+        }
+      },
+      "io": {
+        "outputs": {
+          "total": "@result.result"
+        }
+      }
+    },
+    {
+      "id": "merge",
+      "type": "session",
+      "title": "合并结论",
+      "config": {
+        "prompt": "三路评审结论：\n正确性与边界：{{vars.correctness}}\n风险与安全：{{vars.risks}}\n测试要点：{{vars.tests}}\n\n请基于以上三路给出总体结论：可以直接做（approve）、需要修改后再做（revise）还是不建议做（reject），并给出理由。\n不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"verdict\": \"approve 或 revise 或 reject\", \"reasons\": [\"理由\"]}",
+        "agentOptions": {
+          "provider": "zai-coding-cn",
+          "model": "glm-5.3-flash",
+          "reasoningEffort": "low"
+        }
+      }
+    },
+    {
+      "id": "end",
+      "type": "end",
+      "title": "结束",
+      "config": {
+        "value": {
+          "obj": {
+            "verdict": "@nodes.merge.output.verdict",
+            "total_findings": "@nodes.tally.outputs.total",
+            "reasons": "@nodes.merge.output.reasons"
+          }
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "to": "review_correctness"
+    },
+    {
+      "from": "start",
+      "to": "review_risk"
+    },
+    {
+      "from": "start",
+      "to": "review_test"
+    },
+    {
+      "from": "review_correctness",
+      "to": "join"
+    },
+    {
+      "from": "review_risk",
+      "to": "join"
+    },
+    {
+      "from": "review_test",
+      "to": "join"
+    },
+    {
+      "from": "join",
+      "to": "tally"
+    },
+    {
+      "from": "tally",
+      "to": "merge"
+    },
+    {
+      "from": "merge",
+      "to": "end"
+    }
+  ]
+}

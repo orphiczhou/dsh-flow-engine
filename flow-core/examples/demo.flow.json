@@ -1,0 +1,166 @@
+{
+  "id": "demo.research-digest",
+  "title": "演示：三节点串联 + 条件分支 + end 汇总",
+  "dslVersion": "0.1",
+  "description": "3 个 session 节点串联（draft → expand → review）后按评审长度走条件分支（polish / shorten），最后 end 汇总输出。",
+  "variables": {
+    "topic": "DSH 动态流程引擎",
+    "minReviewLen": 8
+  },
+  "budgets": {
+    "maxNodeExecutions": 32,
+    "maxRetriesTotal": 4,
+    "maxWallClockMs": 60000
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "title": "开始",
+      "config": {}
+    },
+    {
+      "id": "draft",
+      "type": "session",
+      "title": "起草",
+      "config": {
+        "executor": "default",
+        "prompt": "你是流程节点 draft。请就主题「{{vars.topic}}」写一段草稿。",
+        "requireVars": ["topic"],
+        "timeoutMs": 30000,
+        "retry": { "max": 1, "backoffMs": 0 },
+        "outputSchema": {
+          "type": "object",
+          "required": ["text"],
+          "properties": {
+            "text": { "type": "string" },
+            "score": { "type": "number" }
+          }
+        },
+        "simulate": { "delayMs": 800 }
+      },
+      "io": {
+        "inputs": { "topic": "@vars.topic" },
+        "outputs": { "text": "@result.text", "score": "@result.score" },
+        "setVariables": { "draft": "@result" }
+      }
+    },
+    {
+      "id": "expand",
+      "type": "session",
+      "title": "扩写",
+      "config": {
+        "executor": "default",
+        "prompt": "你是流程节点 expand。请扩写上游草稿：{{nodes.draft.outputs.text}}",
+        "retry": { "max": 1, "backoffMs": 0 },
+        "outputSchema": {
+          "type": "object",
+          "required": ["text"],
+          "properties": {
+            "text": { "type": "string" },
+            "score": { "type": "number" }
+          }
+        },
+        "simulate": { "delayMs": 800 }
+      },
+      "io": {
+        "inputs": { "text": "@nodes.draft.outputs.text" },
+        "outputs": { "text": "@result.text", "score": "@result.score" }
+      }
+    },
+    {
+      "id": "review",
+      "type": "session",
+      "title": "评审",
+      "config": {
+        "executor": "default",
+        "prompt": "你是流程节点 review。请评审上游文本：{{nodes.expand.outputs.text}}",
+        "retry": { "max": 1, "backoffMs": 0 },
+        "outputSchema": {
+          "type": "object",
+          "required": ["text"],
+          "properties": {
+            "text": { "type": "string" },
+            "score": { "type": "number" }
+          }
+        },
+        "simulate": { "delayMs": 800 }
+      },
+      "io": {
+        "inputs": { "text": "@nodes.expand.outputs.text" },
+        "outputs": { "text": "@result.text", "score": "@result.score" }
+      }
+    },
+    {
+      "id": "check",
+      "type": "condition",
+      "title": "评审长度条件",
+      "config": {
+        "test": { "gte": [{ "len": "@nodes.review.outputs.text" }, "@vars.minReviewLen"] }
+      }
+    },
+    {
+      "id": "polish",
+      "type": "session",
+      "title": "精修（条件真分支）",
+      "config": {
+        "executor": "default",
+        "prompt": "你是流程节点 polish。请精修：{{nodes.review.outputs.text}}",
+        "outputSchema": {
+          "type": "object",
+          "required": ["text"],
+          "properties": { "text": { "type": "string" } }
+        },
+        "simulate": { "delayMs": 800 }
+      },
+      "io": {
+        "inputs": { "text": "@nodes.review.outputs.text" },
+        "outputs": { "text": "@result.text" }
+      }
+    },
+    {
+      "id": "shorten",
+      "type": "session",
+      "title": "压缩（条件假分支）",
+      "config": {
+        "executor": "default",
+        "prompt": "你是流程节点 shorten。请压缩：{{nodes.review.outputs.text}}",
+        "outputSchema": {
+          "type": "object",
+          "required": ["text"],
+          "properties": { "text": { "type": "string" } }
+        },
+        "simulate": { "delayMs": 800 }
+      },
+      "io": {
+        "inputs": { "text": "@nodes.review.outputs.text" },
+        "outputs": { "text": "@result.text" }
+      }
+    },
+    {
+      "id": "end",
+      "type": "end",
+      "title": "收口",
+      "config": {
+        "value": {
+          "obj": {
+            "branch": { "if": ["@nodes.check.output.result", "polish", "shorten"] },
+            "final_text": { "coalesce": ["@nodes.polish.outputs.text", "@nodes.shorten.outputs.text"] },
+            "review_text": "@nodes.review.outputs.text",
+            "draft_text": "@nodes.draft.outputs.text"
+          }
+        }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "start", "to": "draft" },
+    { "from": "draft", "to": "expand" },
+    { "from": "expand", "to": "review" },
+    { "from": "review", "to": "check" },
+    { "from": "check", "to": "polish", "when": "@nodes.check.output.result" },
+    { "from": "check", "to": "shorten", "when": { "not": "@nodes.check.output.result" } },
+    { "from": "polish", "to": "end" },
+    { "from": "shorten", "to": "end" }
+  ]
+}

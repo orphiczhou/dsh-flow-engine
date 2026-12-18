@@ -1,0 +1,319 @@
+{
+  "id": "e2e-13-deepfan",
+  "title": "E2E-13 单根深扇出：1 个组长 × 4 个分支，其中 2 条分支嵌到第 3 层（21 节点）",
+  "variables": {
+    "topic": "深扇出样例"
+  },
+  "limits": {
+    "nodeTimeoutMs": 600000,
+    "maxRunMs": 900000
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "title": "开始"
+    },
+    {
+      "id": "lead",
+      "type": "session",
+      "title": "组长",
+      "config": {
+        "prompt": "你是「{{vars.topic}}」项目的组长，管理四个分支（其中两个分支下面还有两级）；写明这个组的一句话目标。\n不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"task\": \"一句话目标\"}",
+        "agentOptions": {
+          "provider": "zai-coding-cn",
+          "model": "glm-5.3-flash",
+          "reasoningEffort": "low"
+        },
+        "outputPolicy": {
+          "combine": "own"
+        },
+        "onChildFailed": "degrade",
+        "subplan": {
+          "mode": "declared",
+          "nodes": [
+            {
+              "id": "start",
+              "type": "start",
+              "title": "L1 开始"
+            },
+            {
+              "id": "c1",
+              "type": "session",
+              "title": "分支 1",
+              "config": {
+                "prompt": "上级目标（仅供理解，不要照抄）：{{parent.task}}\n你是 1 号分支负责人，管理一位执行组长；写明这个分支的一句话目标。\n不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"task\": \"一句话目标\"}",
+                "agentOptions": {
+                  "provider": "zai-coding-cn",
+                  "model": "glm-5.3-flash",
+                  "reasoningEffort": "low"
+                },
+                "outputPolicy": {
+                  "combine": "own"
+                },
+                "onChildFailed": "degrade",
+                "subplan": {
+                  "mode": "declared",
+                  "nodes": [
+                    {
+                      "id": "start",
+                      "type": "start",
+                      "title": "L2 开始"
+                    },
+                    {
+                      "id": "a1",
+                      "type": "session",
+                      "title": "执行组长 1",
+                      "config": {
+                        "prompt": "上级目标（仅供理解，不要照抄）：{{parent.task}}\n你是分支负责人下的执行组长，管理一位执行者；写明这个小组的一句话目标。\n不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"task\": \"一句话目标\"}",
+                        "agentOptions": {
+                          "provider": "zai-coding-cn",
+                          "model": "glm-5.3-flash",
+                          "reasoningEffort": "low"
+                        },
+                        "outputPolicy": {
+                          "combine": "own"
+                        },
+                        "onChildFailed": "degrade",
+                        "subplan": {
+                          "mode": "declared",
+                          "nodes": [
+                            {
+                              "id": "start",
+                              "type": "start",
+                              "title": "L3 开始"
+                            },
+                            {
+                              "id": "leaf1",
+                              "type": "session",
+                              "title": "执行者 1",
+                              "config": {
+                                "prompt": "上级目标（仅供理解，不要照抄）：{{parent.task}}\n你是执行者，完成一项检查并报告。\n不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"ok\": true, \"report\": \"一句话报告\"}",
+                                "agentOptions": {
+                                  "provider": "zai-coding-cn",
+                                  "model": "glm-5.3-flash",
+                                  "reasoningEffort": "low"
+                                }
+                              }
+                            },
+                            {
+                              "id": "end",
+                              "type": "end",
+                              "title": "L3 结束"
+                            }
+                          ],
+                          "edges": [
+                            {
+                              "from": "start",
+                              "to": "leaf1"
+                            },
+                            {
+                              "from": "leaf1",
+                              "to": "end"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "id": "end",
+                      "type": "end",
+                      "title": "L2 结束"
+                    }
+                  ],
+                  "edges": [
+                    {
+                      "from": "start",
+                      "to": "a1"
+                    },
+                    {
+                      "from": "a1",
+                      "to": "end"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": "c2",
+              "type": "session",
+              "title": "分支 2",
+              "config": {
+                "prompt": "上级目标（仅供理解，不要照抄）：{{parent.task}}\n你是 2 号分支负责人，管理一位执行组长；写明这个分支的一句话目标。\n不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"task\": \"一句话目标\"}",
+                "agentOptions": {
+                  "provider": "zai-coding-cn",
+                  "model": "glm-5.3-flash",
+                  "reasoningEffort": "low"
+                },
+                "outputPolicy": {
+                  "combine": "own"
+                },
+                "onChildFailed": "degrade",
+                "subplan": {
+                  "mode": "declared",
+                  "nodes": [
+                    {
+                      "id": "start",
+                      "type": "start",
+                      "title": "L2 开始"
+                    },
+                    {
+                      "id": "a2",
+                      "type": "session",
+                      "title": "执行组长 2",
+                      "config": {
+                        "prompt": "上级目标（仅供理解，不要照抄）：{{parent.task}}\n你是分支负责人下的执行组长，管理一位执行者；写明这个小组的一句话目标。\n不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"task\": \"一句话目标\"}",
+                        "agentOptions": {
+                          "provider": "zai-coding-cn",
+                          "model": "glm-5.3-flash",
+                          "reasoningEffort": "low"
+                        },
+                        "outputPolicy": {
+                          "combine": "own"
+                        },
+                        "onChildFailed": "degrade",
+                        "subplan": {
+                          "mode": "declared",
+                          "nodes": [
+                            {
+                              "id": "start",
+                              "type": "start",
+                              "title": "L3 开始"
+                            },
+                            {
+                              "id": "leaf2",
+                              "type": "session",
+                              "title": "执行者 2",
+                              "config": {
+                                "prompt": "上级目标（仅供理解，不要照抄）：{{parent.task}}\n你是执行者，完成一项检查并报告。\n不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"ok\": true, \"report\": \"一句话报告\"}",
+                                "agentOptions": {
+                                  "provider": "zai-coding-cn",
+                                  "model": "glm-5.3-flash",
+                                  "reasoningEffort": "low"
+                                }
+                              }
+                            },
+                            {
+                              "id": "end",
+                              "type": "end",
+                              "title": "L3 结束"
+                            }
+                          ],
+                          "edges": [
+                            {
+                              "from": "start",
+                              "to": "leaf2"
+                            },
+                            {
+                              "from": "leaf2",
+                              "to": "end"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "id": "end",
+                      "type": "end",
+                      "title": "L2 结束"
+                    }
+                  ],
+                  "edges": [
+                    {
+                      "from": "start",
+                      "to": "a2"
+                    },
+                    {
+                      "from": "a2",
+                      "to": "end"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": "q1",
+              "type": "session",
+              "title": "分支 3",
+              "config": {
+                "prompt": "上级目标（仅供理解，不要照抄）：{{parent.task}}\n你是 3 号分支负责人，没有下属；写明这个分支的一句话目标。\n不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"task\": \"一句话目标\"}",
+                "agentOptions": {
+                  "provider": "zai-coding-cn",
+                  "model": "glm-5.3-flash",
+                  "reasoningEffort": "low"
+                }
+              }
+            },
+            {
+              "id": "q2",
+              "type": "session",
+              "title": "分支 4",
+              "config": {
+                "prompt": "上级目标（仅供理解，不要照抄）：{{parent.task}}\n你是 4 号分支负责人，没有下属；写明这个分支的一句话目标。\n不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"task\": \"一句话目标\"}",
+                "agentOptions": {
+                  "provider": "zai-coding-cn",
+                  "model": "glm-5.3-flash",
+                  "reasoningEffort": "low"
+                }
+              }
+            },
+            {
+              "id": "end",
+              "type": "end",
+              "title": "L1 结束"
+            }
+          ],
+          "edges": [
+            {
+              "from": "start",
+              "to": "c1"
+            },
+            {
+              "from": "start",
+              "to": "c2"
+            },
+            {
+              "from": "start",
+              "to": "q1"
+            },
+            {
+              "from": "start",
+              "to": "q2"
+            },
+            {
+              "from": "c1",
+              "to": "end"
+            },
+            {
+              "from": "c2",
+              "to": "end"
+            },
+            {
+              "from": "q1",
+              "to": "end"
+            },
+            {
+              "from": "q2",
+              "to": "end"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "end",
+      "type": "end",
+      "title": "结束"
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "to": "lead"
+    },
+    {
+      "from": "lead",
+      "to": "end"
+    }
+  ]
+}

@@ -1,0 +1,685 @@
+{
+  "id": "e2e-16-audit-loop",
+  "version": "1",
+  "title": "E2E-16 对抗审查多轮收敛（预展开三轮 + 升级人类门）",
+  "description": "对抗式审查回环（图禁止环、不用 loop 节点 → 预展开 R1/R2/R3 三轮）：每轮 attacker → defender → 双 arbiter 并行（arb-a 只见攻方主张、arb-b 只见守方反驳，输入来自不同上游变量）→ score（code 节点用确定性表达式计算 converged 与证据字段，LLM 只填充内容）→ condition 收敛短路：converged=true 直接走 end-converged，后续轮次整轮 skipped（零 node/spawned）；不收敛推进下一轮；第三轮仍不收敛进入人工升级门（批准收口 end-escalated / 拒绝终止 end-rejected）。engineFace=dag；limits 取 D-07 帽内值。",
+  "variables": {
+    "auditTarget": "订单履约链路"
+  },
+  "limits": {
+    "maxNodes": 40,
+    "maxConcurrency": 3,
+    "maxRunMs": 7200000,
+    "nodeTimeoutMs": 900000
+  },
+  "permissions": {
+    "tier": "safe"
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "title": "开始"
+    },
+    {
+      "id": "r1-atk",
+      "type": "session",
+      "title": "R1 攻击方",
+      "config": {
+        "prompt": "审计对象：{{vars.auditTarget}}（第 1 轮）。你是攻击方：给出一条主张与攻击点数。不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"claim\": \"一句话攻击主张\", \"attacks\": 2}",
+        "outputSchema": {
+          "type": "object",
+          "required": [
+            "claim",
+            "attacks"
+          ],
+          "properties": {
+            "claim": {
+              "type": "string"
+            },
+            "attacks": {
+              "type": "number"
+            }
+          },
+          "additionalProperties": false
+        },
+        "agentOptions": {
+          "provider": "zai-coding-cn",
+          "model": "glm-5.3-flash",
+          "reasoningEffort": "low"
+        }
+      }
+    },
+    {
+      "id": "r1-def",
+      "type": "session",
+      "title": "R1 防守方",
+      "config": {
+        "prompt": "攻击主张（仅供理解，不要照抄）：{{nodes.r1-atk.output.claim}}\n你是防守方（第 1 轮）：给出一条反驳与已解决攻击点数。不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"rebuttal\": \"一句话反驳\", \"resolved\": 2}",
+        "outputSchema": {
+          "type": "object",
+          "required": [
+            "rebuttal",
+            "resolved"
+          ],
+          "properties": {
+            "rebuttal": {
+              "type": "string"
+            },
+            "resolved": {
+              "type": "number"
+            }
+          },
+          "additionalProperties": false
+        },
+        "agentOptions": {
+          "provider": "zai-coding-cn",
+          "model": "glm-5.3-flash",
+          "reasoningEffort": "low"
+        }
+      }
+    },
+    {
+      "id": "r1-arb-a",
+      "type": "session",
+      "title": "R1 仲裁 A（只见攻方主张）",
+      "config": {
+        "prompt": "你是仲裁 A（第 1 轮，互不可见双仲裁之一）：只见攻方主张——{{nodes.r1-atk.output.claim}}（攻击点数 {{nodes.r1-atk.output.attacks}}）。请独立裁决该主张是否成立。不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"verdict\": \"sustain\"}（verdict 只能取 sustain 或 overturn）",
+        "outputSchema": {
+          "type": "object",
+          "required": [
+            "verdict"
+          ],
+          "properties": {
+            "verdict": {
+              "type": "string",
+              "enum": [
+                "sustain",
+                "overturn"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "agentOptions": {
+          "provider": "xiaomi",
+          "model": "mimo-v2.6-flash",
+          "reasoningEffort": "low"
+        }
+      }
+    },
+    {
+      "id": "r1-arb-b",
+      "type": "session",
+      "title": "R1 仲裁 B（只见守方反驳）",
+      "config": {
+        "prompt": "你是仲裁 B（第 1 轮，互不可见双仲裁之一）：只见守方反驳——{{nodes.r1-def.output.rebuttal}}（已解决点数 {{nodes.r1-def.output.resolved}}）。请独立裁决反驳是否成立。不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"verdict\": \"sustain\"}（verdict 只能取 sustain 或 overturn）",
+        "outputSchema": {
+          "type": "object",
+          "required": [
+            "verdict"
+          ],
+          "properties": {
+            "verdict": {
+              "type": "string",
+              "enum": [
+                "sustain",
+                "overturn"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "agentOptions": {
+          "provider": "deepseek-official",
+          "model": "deepseek-flash",
+          "reasoningEffort": "low"
+        }
+      }
+    },
+    {
+      "id": "r1-score",
+      "type": "code",
+      "title": "R1 收敛判定（code 确定性计算）",
+      "config": {
+        "expr": {
+          "obj": {
+            "converged": {
+              "eq": [
+                "@nodes.r1-arb-a.output.verdict",
+                "@nodes.r1-arb-b.output.verdict"
+              ]
+            },
+            "round": 1,
+            "verdictA": "@nodes.r1-arb-a.output.verdict",
+            "verdictB": "@nodes.r1-arb-b.output.verdict",
+            "attacks": "@nodes.r1-atk.output.attacks",
+            "resolved": "@nodes.r1-def.output.resolved"
+          }
+        }
+      }
+    },
+    {
+      "id": "r1-cond",
+      "type": "condition",
+      "title": "R1 收敛分支",
+      "config": {
+        "test": {
+          "eq": [
+            "@nodes.r1-score.output.result.converged",
+            true
+          ]
+        }
+      }
+    },
+    {
+      "id": "r2-atk",
+      "type": "session",
+      "title": "R2 攻击方（续审）",
+      "config": {
+        "prompt": "审计对象：{{vars.auditTarget}}（第 2 轮，前轮未收敛）。你是攻击方：给出一条新主张与攻击点数。不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"claim\": \"一句话攻击主张\", \"attacks\": 1}",
+        "outputSchema": {
+          "type": "object",
+          "required": [
+            "claim",
+            "attacks"
+          ],
+          "properties": {
+            "claim": {
+              "type": "string"
+            },
+            "attacks": {
+              "type": "number"
+            }
+          },
+          "additionalProperties": false
+        },
+        "agentOptions": {
+          "provider": "zai-coding-cn",
+          "model": "glm-5.3-flash",
+          "reasoningEffort": "low"
+        }
+      }
+    },
+    {
+      "id": "r2-def",
+      "type": "session",
+      "title": "R2 防守方",
+      "config": {
+        "prompt": "攻击主张（仅供理解，不要照抄）：{{nodes.r2-atk.output.claim}}\n你是防守方（第 2 轮）：给出一条反驳与已解决攻击点数。不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"rebuttal\": \"一句话反驳\", \"resolved\": 1}",
+        "outputSchema": {
+          "type": "object",
+          "required": [
+            "rebuttal",
+            "resolved"
+          ],
+          "properties": {
+            "rebuttal": {
+              "type": "string"
+            },
+            "resolved": {
+              "type": "number"
+            }
+          },
+          "additionalProperties": false
+        },
+        "agentOptions": {
+          "provider": "zai-coding-cn",
+          "model": "glm-5.3-flash",
+          "reasoningEffort": "low"
+        }
+      }
+    },
+    {
+      "id": "r2-arb-a",
+      "type": "session",
+      "title": "R2 仲裁 A（只见攻方主张）",
+      "config": {
+        "prompt": "你是仲裁 A（第 2 轮，互不可见双仲裁之一）：只见攻方主张——{{nodes.r2-atk.output.claim}}（攻击点数 {{nodes.r2-atk.output.attacks}}）。请独立裁决该主张是否成立。不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"verdict\": \"sustain\"}（verdict 只能取 sustain 或 overturn）",
+        "outputSchema": {
+          "type": "object",
+          "required": [
+            "verdict"
+          ],
+          "properties": {
+            "verdict": {
+              "type": "string",
+              "enum": [
+                "sustain",
+                "overturn"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "agentOptions": {
+          "provider": "xiaomi",
+          "model": "mimo-v2.6-flash",
+          "reasoningEffort": "low"
+        }
+      }
+    },
+    {
+      "id": "r2-arb-b",
+      "type": "session",
+      "title": "R2 仲裁 B（只见守方反驳）",
+      "config": {
+        "prompt": "你是仲裁 B（第 2 轮，互不可见双仲裁之一）：只见守方反驳——{{nodes.r2-def.output.rebuttal}}（已解决点数 {{nodes.r2-def.output.resolved}}）。请独立裁决反驳是否成立。不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"verdict\": \"sustain\"}（verdict 只能取 sustain 或 overturn）",
+        "outputSchema": {
+          "type": "object",
+          "required": [
+            "verdict"
+          ],
+          "properties": {
+            "verdict": {
+              "type": "string",
+              "enum": [
+                "sustain",
+                "overturn"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "agentOptions": {
+          "provider": "deepseek-official",
+          "model": "deepseek-flash",
+          "reasoningEffort": "low"
+        }
+      }
+    },
+    {
+      "id": "r2-score",
+      "type": "code",
+      "title": "R2 收敛判定（code 确定性计算）",
+      "config": {
+        "expr": {
+          "obj": {
+            "converged": {
+              "eq": [
+                "@nodes.r2-arb-a.output.verdict",
+                "@nodes.r2-arb-b.output.verdict"
+              ]
+            },
+            "round": 2,
+            "verdictA": "@nodes.r2-arb-a.output.verdict",
+            "verdictB": "@nodes.r2-arb-b.output.verdict",
+            "attacks": "@nodes.r2-atk.output.attacks",
+            "resolved": "@nodes.r2-def.output.resolved"
+          }
+        }
+      }
+    },
+    {
+      "id": "r2-cond",
+      "type": "condition",
+      "title": "R2 收敛分支",
+      "config": {
+        "test": {
+          "eq": [
+            "@nodes.r2-score.output.result.converged",
+            true
+          ]
+        }
+      }
+    },
+    {
+      "id": "r3-atk",
+      "type": "session",
+      "title": "R3 攻击方（终轮）",
+      "config": {
+        "prompt": "审计对象：{{vars.auditTarget}}（第 3 轮终轮，前两轮未收敛）。你是攻击方：给出一条终轮主张与攻击点数。不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"claim\": \"一句话终轮主张\", \"attacks\": 1}",
+        "outputSchema": {
+          "type": "object",
+          "required": [
+            "claim",
+            "attacks"
+          ],
+          "properties": {
+            "claim": {
+              "type": "string"
+            },
+            "attacks": {
+              "type": "number"
+            }
+          },
+          "additionalProperties": false
+        },
+        "agentOptions": {
+          "provider": "zai-coding-cn",
+          "model": "glm-5.3-flash",
+          "reasoningEffort": "low"
+        }
+      }
+    },
+    {
+      "id": "r3-def",
+      "type": "session",
+      "title": "R3 防守方",
+      "config": {
+        "prompt": "攻击主张（仅供理解，不要照抄）：{{nodes.r3-atk.output.claim}}\n你是防守方（第 3 轮终轮）：给出一条反驳与已解决攻击点数。不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"rebuttal\": \"一句话反驳\", \"resolved\": 1}",
+        "outputSchema": {
+          "type": "object",
+          "required": [
+            "rebuttal",
+            "resolved"
+          ],
+          "properties": {
+            "rebuttal": {
+              "type": "string"
+            },
+            "resolved": {
+              "type": "number"
+            }
+          },
+          "additionalProperties": false
+        },
+        "agentOptions": {
+          "provider": "zai-coding-cn",
+          "model": "glm-5.3-flash",
+          "reasoningEffort": "low"
+        }
+      }
+    },
+    {
+      "id": "r3-arb-a",
+      "type": "session",
+      "title": "R3 仲裁 A（只见攻方主张）",
+      "config": {
+        "prompt": "你是仲裁 A（第 3 轮终轮，互不可见双仲裁之一）：只见攻方主张——{{nodes.r3-atk.output.claim}}（攻击点数 {{nodes.r3-atk.output.attacks}}）。请独立裁决该主张是否成立。不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"verdict\": \"sustain\"}（verdict 只能取 sustain 或 overturn）",
+        "outputSchema": {
+          "type": "object",
+          "required": [
+            "verdict"
+          ],
+          "properties": {
+            "verdict": {
+              "type": "string",
+              "enum": [
+                "sustain",
+                "overturn"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "agentOptions": {
+          "provider": "xiaomi",
+          "model": "mimo-v2.6-flash",
+          "reasoningEffort": "low"
+        }
+      }
+    },
+    {
+      "id": "r3-arb-b",
+      "type": "session",
+      "title": "R3 仲裁 B（只见守方反驳）",
+      "config": {
+        "prompt": "你是仲裁 B（第 3 轮终轮，互不可见双仲裁之一）：只见守方反驳——{{nodes.r3-def.output.rebuttal}}（已解决点数 {{nodes.r3-def.output.resolved}}）。请独立裁决反驳是否成立。不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"verdict\": \"sustain\"}（verdict 只能取 sustain 或 overturn）",
+        "outputSchema": {
+          "type": "object",
+          "required": [
+            "verdict"
+          ],
+          "properties": {
+            "verdict": {
+              "type": "string",
+              "enum": [
+                "sustain",
+                "overturn"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "agentOptions": {
+          "provider": "deepseek-official",
+          "model": "deepseek-flash",
+          "reasoningEffort": "low"
+        }
+      }
+    },
+    {
+      "id": "r3-score",
+      "type": "code",
+      "title": "R3 收敛判定（code 确定性计算）",
+      "config": {
+        "expr": {
+          "obj": {
+            "converged": {
+              "eq": [
+                "@nodes.r3-arb-a.output.verdict",
+                "@nodes.r3-arb-b.output.verdict"
+              ]
+            },
+            "round": 3,
+            "verdictA": "@nodes.r3-arb-a.output.verdict",
+            "verdictB": "@nodes.r3-arb-b.output.verdict",
+            "attacks": "@nodes.r3-atk.output.attacks",
+            "resolved": "@nodes.r3-def.output.resolved"
+          }
+        }
+      }
+    },
+    {
+      "id": "r3-cond",
+      "type": "condition",
+      "title": "R3 收敛分支（不收敛 → 人工升级门）",
+      "config": {
+        "test": {
+          "eq": [
+            "@nodes.r3-score.output.result.converged",
+            true
+          ]
+        }
+      }
+    },
+    {
+      "id": "gate-escalate",
+      "type": "human_gate",
+      "title": "三轮不收敛人工升级门",
+      "config": {
+        "prompt": "审计对象 {{vars.auditTarget}} 三轮对抗审查均未收敛（R3 证据：仲裁A={{nodes.r3-score.output.result.verdictA}}，仲裁B={{nodes.r3-score.output.result.verdictB}}，攻击点={{nodes.r3-score.output.result.attacks}}，已解决={{nodes.r3-score.output.result.resolved}}）。请人工裁决：批准按残余风险收口，或拒绝并终止。",
+        "choices": [
+          "approve",
+          "reject"
+        ],
+        "onReject": {
+          "policy": "route",
+          "to": "end-rejected"
+        }
+      }
+    },
+    {
+      "id": "end-converged",
+      "type": "end",
+      "title": "收敛出口",
+      "config": {
+        "value": {
+          "obj": {
+            "converged": true
+          }
+        }
+      }
+    },
+    {
+      "id": "end-escalated",
+      "type": "end",
+      "title": "升级收口出口",
+      "config": {
+        "value": {
+          "obj": {
+            "converged": false,
+            "escalated": true,
+            "round": 3
+          }
+        }
+      }
+    },
+    {
+      "id": "end-rejected",
+      "type": "end",
+      "title": "终止出口",
+      "config": {
+        "value": {
+          "obj": {
+            "converged": false,
+            "rejected": true
+          }
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "to": "r1-atk"
+    },
+    {
+      "from": "r1-atk",
+      "to": "r1-def"
+    },
+    {
+      "from": "r1-def",
+      "to": "r1-arb-a"
+    },
+    {
+      "from": "r1-def",
+      "to": "r1-arb-b"
+    },
+    {
+      "from": "r1-arb-a",
+      "to": "r1-score"
+    },
+    {
+      "from": "r1-arb-b",
+      "to": "r1-score"
+    },
+    {
+      "from": "r1-score",
+      "to": "r1-cond"
+    },
+    {
+      "from": "r1-cond",
+      "to": "end-converged",
+      "when": {
+        "eq": [
+          "@nodes.r1-cond.output.result",
+          true
+        ]
+      }
+    },
+    {
+      "from": "r1-cond",
+      "to": "r2-atk",
+      "when": {
+        "eq": [
+          "@nodes.r1-cond.output.result",
+          false
+        ]
+      }
+    },
+    {
+      "from": "r2-atk",
+      "to": "r2-def"
+    },
+    {
+      "from": "r2-def",
+      "to": "r2-arb-a"
+    },
+    {
+      "from": "r2-def",
+      "to": "r2-arb-b"
+    },
+    {
+      "from": "r2-arb-a",
+      "to": "r2-score"
+    },
+    {
+      "from": "r2-arb-b",
+      "to": "r2-score"
+    },
+    {
+      "from": "r2-score",
+      "to": "r2-cond"
+    },
+    {
+      "from": "r2-cond",
+      "to": "end-converged",
+      "when": {
+        "eq": [
+          "@nodes.r2-cond.output.result",
+          true
+        ]
+      }
+    },
+    {
+      "from": "r2-cond",
+      "to": "r3-atk",
+      "when": {
+        "eq": [
+          "@nodes.r2-cond.output.result",
+          false
+        ]
+      }
+    },
+    {
+      "from": "r3-atk",
+      "to": "r3-def"
+    },
+    {
+      "from": "r3-def",
+      "to": "r3-arb-a"
+    },
+    {
+      "from": "r3-def",
+      "to": "r3-arb-b"
+    },
+    {
+      "from": "r3-arb-a",
+      "to": "r3-score"
+    },
+    {
+      "from": "r3-arb-b",
+      "to": "r3-score"
+    },
+    {
+      "from": "r3-score",
+      "to": "r3-cond"
+    },
+    {
+      "from": "r3-cond",
+      "to": "end-converged",
+      "when": {
+        "eq": [
+          "@nodes.r3-cond.output.result",
+          true
+        ]
+      }
+    },
+    {
+      "from": "r3-cond",
+      "to": "gate-escalate",
+      "when": {
+        "eq": [
+          "@nodes.r3-cond.output.result",
+          false
+        ]
+      }
+    },
+    {
+      "from": "gate-escalate",
+      "to": "end-escalated"
+    },
+    {
+      "from": "gate-escalate",
+      "to": "end-rejected",
+      "when": {
+        "eq": [
+          "@nodes.gate-escalate.output.decision",
+          "reject"
+        ]
+      }
+    }
+  ]
+}

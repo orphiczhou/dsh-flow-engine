@@ -1,0 +1,27 @@
+{
+  "zoom": 1,
+  "expandedIds": ["worker", "gate"],
+  "view": {
+    "runId": "R-tu14c-flow-golden",
+    "engineFace": "flow",
+    "status": "running",
+    "integrity": { "state": "anchored" },
+    "nodes": [
+      { "id": "start", "type": "start", "status": "succeeded", "attempts": 1 },
+      { "id": "worker", "type": "session", "status": "succeeded", "attempts": 2, "durationMs": 1234, "label": "干活", "outputPreview": "工作产出预览" },
+      { "id": "judge", "type": "judge", "status": "failed", "attempts": 1, "errorCode": "E_OUTPUT_INVALID" },
+      { "id": "gate", "type": "human_gate", "status": "running", "attempts": 1, "outputPreview": "门禁提示" },
+      { "id": "join", "type": "join", "status": "pending", "attempts": 0 },
+      { "id": "end", "type": "end", "status": "pending", "attempts": 0 }
+    ],
+    "edges": [
+      { "from": "start", "to": "worker", "selected": true },
+      { "from": "worker", "to": "judge", "selected": true },
+      { "from": "worker", "to": "gate", "selected": true },
+      { "from": "judge", "to": "join", "selected": false },
+      { "from": "gate", "to": "join", "selected": false },
+      { "from": "join", "to": "end", "selected": false }
+    ],
+    "gates": [{ "gateId": "g1", "nodeId": "gate", "status": "pending" }]
+  }
+}

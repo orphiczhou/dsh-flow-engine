@@ -1,0 +1,45 @@
+{
+  "id": "ure-e2e-6-failfast",
+  "title": "E2E-6 快速失败：步骤失败即终止（缺省 stop），后续步骤不执行",
+  "variables": {},
+  "limits": { "nodeTimeoutMs": 300000, "maxRunMs": 600000, "maxNodes": 8 },
+  "nodes": [
+    { "id": "start", "type": "start", "title": "开始" },
+    {
+      "id": "boom",
+      "type": "code",
+      "title": "故意失败的步骤（未知内置函数）",
+      "config": { "fn": { "name": "no_such_fn", "args": [] } }
+    },
+    {
+      "id": "after",
+      "type": "session",
+      "title": "不应执行的后续步骤",
+      "config": {
+        "prompt": "不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"recovered\": true, \"note\": \"如果看到这条结果，说明快速失败没有生效\"}",
+        "outputSchema": {
+          "type": "object",
+          "required": ["recovered", "note"],
+          "properties": { "recovered": { "type": "boolean" }, "note": { "type": "string" } },
+          "additionalProperties": false
+        },
+        "agentOptions": { "provider": "zai-coding-cn", "model": "glm-5.3-flash", "reasoningEffort": "low" }
+      }
+    },
+    {
+      "id": "end",
+      "type": "end",
+      "title": "结束",
+      "config": {
+        "value": {
+          "obj": { "recovered": "@nodes.after.output.recovered", "note": "@nodes.after.output.note" }
+        }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "start", "to": "boom" },
+    { "from": "boom", "to": "after" },
+    { "from": "after", "to": "end" }
+  ]
+}

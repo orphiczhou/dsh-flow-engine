@@ -1,0 +1,367 @@
+{
+  "id": "e2e-17-pal",
+  "version": "1",
+  "title": "E2E-17 PAL：Plan → 计划确认门 → Act → 确定性 Verify → Refine → 终局裁决",
+  "description": "PAL 循环（Plan/Act/Learn 收敛式执行）：plan 出计划 → 人工门确认计划（拒绝直达终止出口）→ act 执行 → code 节点做确定性结构验收（非空/字段形状，不声称查磁盘）→ condition 分支：通过走终局 judge（ship/hold），不过走 refine 回修 → 回修后第二道人工门（批准收口/拒绝终止）。无 subplan；flow 面与 dag 面都可编译；limits 显式收紧（maxNodes 16、maxConcurrency 2、maxRunMs 1,800,000、nodeTimeoutMs 600,000）——落在 D-07 全局统一帽内（口径注记：HB-7 硬帽已按 D-07 统一，不按 engineFace 分档，见 schema.js 预算段）。",
+  "variables": {
+    "product": "智能日程助手"
+  },
+  "limits": {
+    "maxNodes": 16,
+    "maxConcurrency": 2,
+    "maxRunMs": 1800000,
+    "nodeTimeoutMs": 600000
+  },
+  "permissions": {
+    "tier": "safe"
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "title": "开始"
+    },
+    {
+      "id": "plan",
+      "type": "session",
+      "title": "Plan：制定执行计划",
+      "config": {
+        "prompt": "你是执行规划者。产品：{{vars.product}}。请制定一份两步以内的执行计划。不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"plan\": \"一句话计划\", \"steps\": [\"步骤1\", \"步骤2\"]}",
+        "outputSchema": {
+          "type": "object",
+          "required": [
+            "plan",
+            "steps"
+          ],
+          "properties": {
+            "plan": {
+              "type": "string"
+            },
+            "steps": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "agentOptions": {
+          "provider": "zai-coding-cn",
+          "model": "glm-5.3-flash",
+          "reasoningEffort": "low"
+        }
+      }
+    },
+    {
+      "id": "gate-plan",
+      "type": "human_gate",
+      "title": "PAL 计划确认门（拒绝 → 终止出口）",
+      "config": {
+        "prompt": "产品 {{vars.product}} 的执行计划如下：{{nodes.plan.output.plan}}\n计划步骤：{{nodes.plan.output.steps}}\n请人工确认是否按此计划执行。批准将进入执行；拒绝将直接终止本次 PAL 循环。",
+        "choices": [
+          "approve",
+          "reject"
+        ],
+        "onReject": {
+          "policy": "route",
+          "to": "end-stop"
+        }
+      }
+    },
+    {
+      "id": "act",
+      "type": "session",
+      "title": "Act：按计划执行",
+      "config": {
+        "prompt": "计划（仅供理解，不要照抄）：{{nodes.plan.output.plan}}\n步骤清单：{{nodes.plan.output.steps}}\n请执行并汇报：是否完成、执行了哪些步骤、一条可核查的完成证据。不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"built\": true, \"steps\": [\"步骤1\", \"步骤2\"], \"evidence\": \"一条完成证据\"}",
+        "outputSchema": {
+          "type": "object",
+          "required": [
+            "built",
+            "steps",
+            "evidence"
+          ],
+          "properties": {
+            "built": {
+              "type": "boolean"
+            },
+            "steps": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "evidence": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "agentOptions": {
+          "provider": "zai-coding-cn",
+          "model": "glm-5.3-flash",
+          "reasoningEffort": "low"
+        }
+      }
+    },
+    {
+      "id": "verify",
+      "type": "code",
+      "title": "Verify：确定性结构验收（code 节点，非空/形状/阈值）",
+      "config": {
+        "expr": {
+          "obj": {
+            "ok": {
+              "and": [
+                "@nodes.act.output.built",
+                {
+                  "gt": [
+                    {
+                      "len": "@nodes.act.output.steps"
+                    },
+                    0
+                  ]
+                },
+                {
+                  "gt": [
+                    {
+                      "len": "@nodes.act.output.evidence"
+                    },
+                    0
+                  ]
+                }
+              ]
+            },
+            "steps": {
+              "len": "@nodes.act.output.steps"
+            },
+            "built": "@nodes.act.output.built",
+            "evidence": "@nodes.act.output.evidence"
+          }
+        }
+      }
+    },
+    {
+      "id": "cond-verify",
+      "type": "condition",
+      "title": "验收分支：通过 → 终局裁决；未过 → 回修",
+      "config": {
+        "test": {
+          "eq": [
+            "@nodes.verify.output.result.ok",
+            true
+          ]
+        }
+      }
+    },
+    {
+      "id": "judge-final",
+      "type": "judge",
+      "title": "终局裁决（ship / hold）",
+      "config": {
+        "prompt": "你是终局裁决人。计划：{{nodes.plan.output.plan}}。执行汇报——built：{{nodes.act.output.built}}；执行步骤数：{{nodes.verify.output.result.steps}}；完成证据：{{nodes.verify.output.result.evidence}}。结构验收已由确定性代码判定为通过。请裁决是否可以交付。",
+        "rubric": [
+          "built 为真且步骤数 ≥1 且证据非空 → ship",
+          "证据表述含糊或步骤存疑 → hold"
+        ],
+        "choices": [
+          "ship",
+          "hold"
+        ],
+        "minConfidence": 0.6,
+        "onInvalid": "fail",
+        "agentOptions": {
+          "provider": "xiaomi",
+          "model": "mimo-v2.6-flash",
+          "reasoningEffort": "low"
+        }
+      },
+      "io": {
+        "setVariables": {
+          "finalVerdict": "@result.choice"
+        }
+      }
+    },
+    {
+      "id": "refine",
+      "type": "session",
+      "title": "Refine：回修",
+      "config": {
+        "prompt": "上一轮验收未通过或终局裁决为 hold。计划：{{nodes.plan.output.plan}}；built：{{nodes.act.output.built}}；证据：{{nodes.act.output.evidence}}。请给出一条回修说明并声明是否修复完成。不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"fix\": \"一句话回修说明\", \"repaired\": true}",
+        "outputSchema": {
+          "type": "object",
+          "required": [
+            "fix",
+            "repaired"
+          ],
+          "properties": {
+            "fix": {
+              "type": "string"
+            },
+            "repaired": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
+        "agentOptions": {
+          "provider": "zai-coding-cn",
+          "model": "glm-5.3-flash",
+          "reasoningEffort": "low"
+        }
+      }
+    },
+    {
+      "id": "gate-help",
+      "type": "human_gate",
+      "title": "回修确认门（批准收口 / 拒绝终止）",
+      "config": {
+        "prompt": "回修说明：{{nodes.refine.output.fix}}\n修复完成声明：{{nodes.refine.output.repaired}}\n请人工确认：批准按回修结果收口，或拒绝并终止本次 PAL 循环。",
+        "choices": [
+          "approve",
+          "reject"
+        ],
+        "onReject": {
+          "policy": "route",
+          "to": "end-stop"
+        }
+      }
+    },
+    {
+      "id": "end-ok",
+      "type": "end",
+      "title": "交付出口",
+      "config": {
+        "value": {
+          "obj": {
+            "shipped": true,
+            "verdict": "@nodes.judge-final.output.choice",
+            "plan": "@nodes.plan.output.plan",
+            "steps": {
+              "len": "@nodes.act.output.steps"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "end-fixed",
+      "type": "end",
+      "title": "回修收口出口",
+      "config": {
+        "value": {
+          "obj": {
+            "shipped": true,
+            "repaired": true,
+            "verdict": "refined",
+            "fix": "@nodes.refine.output.fix"
+          }
+        }
+      }
+    },
+    {
+      "id": "end-stop",
+      "type": "end",
+      "title": "终止出口（计划被拒 / 回修被拒）",
+      "config": {
+        "value": {
+          "obj": {
+            "shipped": false,
+            "stopped": true
+          }
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "to": "plan"
+    },
+    {
+      "from": "plan",
+      "to": "gate-plan"
+    },
+    {
+      "from": "gate-plan",
+      "to": "act"
+    },
+    {
+      "from": "gate-plan",
+      "to": "end-stop",
+      "when": {
+        "eq": [
+          "@nodes.gate-plan.output.decision",
+          "reject"
+        ]
+      }
+    },
+    {
+      "from": "act",
+      "to": "verify"
+    },
+    {
+      "from": "verify",
+      "to": "cond-verify"
+    },
+    {
+      "from": "cond-verify",
+      "to": "judge-final",
+      "when": {
+        "eq": [
+          "@nodes.cond-verify.output.result",
+          true
+        ]
+      }
+    },
+    {
+      "from": "cond-verify",
+      "to": "refine",
+      "when": {
+        "eq": [
+          "@nodes.cond-verify.output.result",
+          false
+        ]
+      }
+    },
+    {
+      "from": "judge-final",
+      "to": "end-ok",
+      "when": {
+        "eq": [
+          "@nodes.judge-final.output.choice",
+          "ship"
+        ]
+      }
+    },
+    {
+      "from": "judge-final",
+      "to": "refine",
+      "when": {
+        "eq": [
+          "@nodes.judge-final.output.choice",
+          "hold"
+        ]
+      }
+    },
+    {
+      "from": "refine",
+      "to": "gate-help"
+    },
+    {
+      "from": "gate-help",
+      "to": "end-fixed"
+    },
+    {
+      "from": "gate-help",
+      "to": "end-stop",
+      "when": {
+        "eq": [
+          "@nodes.gate-help.output.decision",
+          "reject"
+        ]
+      }
+    }
+  ]
+}

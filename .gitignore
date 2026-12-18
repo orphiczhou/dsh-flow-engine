@@ -1,0 +1,4 @@
+node_modules/
+flow-engine-data/
+.dsh-flow/
+*.log

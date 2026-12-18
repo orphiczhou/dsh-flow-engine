@@ -1,0 +1,41 @@
+{
+  "id": "ure-e2e-20-cycle-back",
+  "title": "E2E-20 有环 DAG 回边：域内两次重入后按 maxTraversals 出口（纯原生节点、零 LLM、确定性）",
+  "description": "PR-04b（T-C5/T-C6）回环演示样例：域内节点 warmup(code)+check(condition) 由回边 check→warmup 重入，maxTraversals=2；第 3 轮门限拒选（traversal-cap）→ 域出口，边界边 check→exit 出口求值放行 → end 收口 SUCCEEDED。无 when 守卫：每次求值都确定，重放可复现；dag 面编译（back 边仅 dag 面合法），flow 面编译会拒绝。",
+  "variables": {},
+  "limits": { "nodeTimeoutMs": 300000, "maxRunMs": 600000, "maxNodes": 8 },
+  "nodes": [
+    { "id": "start", "type": "start", "title": "开始" },
+    {
+      "id": "warmup",
+      "type": "code",
+      "title": "域内节点 1：固定产出（每轮重入都成功）",
+      "config": { "expr": { "literal": "warm" } }
+    },
+    {
+      "id": "check",
+      "type": "condition",
+      "title": "域内节点 2：常真条件（每轮重入都成功）",
+      "config": { "test": { "literal": true } }
+    },
+    {
+      "id": "exit",
+      "type": "end",
+      "title": "出口收口",
+      "config": {
+        "value": {
+          "obj": {
+            "warmup_status": "@nodes.warmup.status",
+            "check_status": "@nodes.check.status"
+          }
+        }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "start", "to": "warmup" },
+    { "from": "warmup", "to": "check" },
+    { "from": "check", "to": "exit" },
+    { "from": "check", "to": "warmup", "back": true, "maxTraversals": 2 }
+  ]
+}

@@ -1,0 +1,103 @@
+{
+  "id": "ure-e2e-3-branch",
+  "title": "E2E-3 条件分支：反馈分类 → 缺陷路径 / 功能路径",
+  "variables": {
+    "ticket": "用户反馈：登录后点击「导出」按钮页面直接白屏，浏览器控制台报 TypeError，刷新后仍然复现。"
+  },
+  "limits": {
+    "nodeTimeoutMs": 300000,
+    "maxRunMs": 900000,
+    "maxNodes": 8
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "title": "开始"
+    },
+    {
+      "id": "classify",
+      "type": "session",
+      "title": "分类：缺陷还是功能请求",
+      "config": {
+        "prompt": "下面是一条用户反馈：\n{{vars.ticket}}\n\n判断它更像缺陷报告（bug）还是功能请求（feature）：是缺陷则 is_bug 为 true，是功能请求则 is_feature 为 true，两者只成立一个。再用一句话概括。\n不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"is_bug\": true, \"is_feature\": false, \"summary\": \"一句话概括\"}",
+        "agentOptions": {
+          "provider": "zai-coding-cn",
+          "model": "glm-5.3-flash",
+          "reasoningEffort": "low"
+        }
+      }
+    },
+    {
+      "id": "bug_path",
+      "type": "session",
+      "title": "缺陷路径：定位与修复步骤",
+      "config": {
+        "prompt": "这是一条缺陷报告：{{nodes.classify.output.summary}}\n请给出最可能的原因，以及 3 步以内的修复步骤。\n不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"root_cause_guess\": \"可能原因\", \"fix_steps\": [\"步骤1\", \"步骤2\"], \"needs_more_info\": false}",
+        "agentOptions": {
+          "provider": "zai-coding-cn",
+          "model": "glm-5.3-flash",
+          "reasoningEffort": "low"
+        }
+      }
+    },
+    {
+      "id": "feature_path",
+      "type": "session",
+      "title": "功能路径：方案与工作量",
+      "config": {
+        "prompt": "这是一条功能请求：{{nodes.classify.output.summary}}\n请用一句话描述实现方案，并给出工作量档位。\n不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"proposal\": \"一句话方案\", \"effort\": \"small 或 medium 或 large\"}",
+        "agentOptions": {
+          "provider": "zai-coding-cn",
+          "model": "glm-5.3-flash",
+          "reasoningEffort": "low"
+        }
+      }
+    },
+    {
+      "id": "end",
+      "type": "end",
+      "title": "结束",
+      "config": {
+        "value": {
+          "obj": {
+            "kind": {
+              "if": [
+                "@nodes.classify.output.is_bug",
+                "bug",
+                "feature"
+              ]
+            },
+            "summary": "@nodes.classify.output.summary",
+            "bug": "@nodes.bug_path.output",
+            "feature": "@nodes.feature_path.output"
+          }
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "to": "classify"
+    },
+    {
+      "from": "classify",
+      "to": "bug_path",
+      "when": "@nodes.classify.output.is_bug"
+    },
+    {
+      "from": "classify",
+      "to": "feature_path",
+      "when": "@nodes.classify.output.is_feature"
+    },
+    {
+      "from": "bug_path",
+      "to": "end"
+    },
+    {
+      "from": "feature_path",
+      "to": "end"
+    }
+  ]
+}

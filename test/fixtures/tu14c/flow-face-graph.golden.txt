@@ -1,0 +1,127 @@
+=== flowGraphView ===
+<div style="undefined"><div style="undefined">流程图（只读 · 6 节点 / 6 边 · 缩放 100%）</div><div style="undefined"><button type="button" style="undefined" onClick="function () { applyZoom(zoom / 1.2) }">缩小 −</button><button type="button" style="undefined" onClick="function () { applyZoom(zoom * 1.2) }">放大 ＋</button><button type="button" style="undefined" onClick="function fitWidth() {
+        var wrap = wrapRef.current
+        if (!wrap) return
+        var next = Math.max(0.25, Math.min(2, (wrap.clientWidth - 8) / graphW))
+        setZoom(next)
+        wrap.scrollLeft = 0
+        wrap.scrollTop = 0
+      }">适应宽度</button><button type="button" style="undefined" onClick="function () { setZoom(1) }">100%</button><span style="undefined">Ctrl/⌘+滚轮 缩放 · 拖拽平移 · 虚线=未走的边</span></div><div style="undefined"><span>● 成功</span><span>● 失败</span><span>● 跳过</span><span>● 运行中/待执行</span><span style="{&quot;opacity&quot;:0.9}">—— 已走边（品牌色实线+实心箭头）</span><span style="{&quot;opacity&quot;:0.9}">┄┄ 未走边（灰色虚线+空心箭头）</span><span>类型：会话 / 条件 / 汇聚 / 代码 / 判定 / 人工门禁 / 起终点</span></div><div ref="{&quot;current&quot;:null}" style="undefined" onWheel="function onWheel(event) {
+        if (!(event.ctrlKey || event.metaKey)) return
+        if (typeof event.preventDefault === &#39;function&#39;) event.preventDefault()
+        var wrap = wrapRef.current
+        if (!wrap) return
+        var rect = wrap.getBoundingClientRect()
+        var px = event.clientX - rect.left
+        var py = event.clientY - rect.top
+        applyZoom(event.deltaY &lt; 0 ? zoom * 1.12 : zoom / 1.12, px, py)
+      }" onPointerDown="function onPointerDown(event) {
+        if (event.button !== 0) return
+        var wrap = wrapRef.current
+        if (!wrap) return
+        dragRef.current = {
+          x: event.clientX,
+          y: event.clientY,
+          left: wrap.scrollLeft,
+          top: wrap.scrollTop,
+          pointerId: event.pointerId,
+          moved: false,
+        }
+        // 修复（2026-12-17）：pointerdown 时不得提前 setPointerCapture——捕获会把后续
+        // pointerup/click 重定向到视口 div，SVG 节点卡片 &lt;g onClick&gt; 永远收不到 click。
+        // 仅在 pointermove 位移超过 4px、确认进入拖拽平移后才捕获。
+      }" onPointerMove="function onPointerMove(event) {
+        var drag = dragRef.current
+        var wrap = wrapRef.current
+        if (!drag || !wrap) return
+        if (drag.pointerId !== undefined &amp;&amp; event.pointerId !== undefined &amp;&amp; drag.pointerId !== event.pointerId) return
+        var dx = event.clientX - drag.x
+        var dy = event.clientY - drag.y
+        if (!drag.moved) {
+          if (Math.abs(dx) &lt; 4 &amp;&amp; Math.abs(dy) &lt; 4) return
+          drag.moved = true
+          if (drag.pointerId !== undefined &amp;&amp; typeof event.currentTarget.setPointerCapture === &#39;function&#39;) {
+            try {
+              event.currentTarget.setPointerCapture(drag.pointerId)
+            } catch (error) {
+              /* pointer no longer active */
+            }
+          }
+        }
+        wrap.scrollLeft = drag.left - dx
+        wrap.scrollTop = drag.top - dy
+      }" onPointerUp="function onPointerUp(event) {
+        var drag = dragRef.current
+        if (drag &amp;&amp; drag.moved &amp;&amp; drag.pointerId !== undefined &amp;&amp; event &amp;&amp; event.currentTarget &amp;&amp; typeof event.currentTarget.releasePointerCapture === &#39;function&#39;) {
+          try {
+            event.currentTarget.releasePointerCapture(drag.pointerId)
+          } catch (error) {
+            /* already released */
+          }
+        }
+        dragRef.current = null
+      }" onPointerCancel="function onPointerUp(event) {
+        var drag = dragRef.current
+        if (drag &amp;&amp; drag.moved &amp;&amp; drag.pointerId !== undefined &amp;&amp; event &amp;&amp; event.currentTarget &amp;&amp; typeof event.currentTarget.releasePointerCapture === &#39;function&#39;) {
+          try {
+            event.currentTarget.releasePointerCapture(drag.pointerId)
+          } catch (error) {
+            /* already released */
+          }
+        }
+        dragRef.current = null
+      }" onPointerLeave="function onPointerUp(event) {
+        var drag = dragRef.current
+        if (drag &amp;&amp; drag.moved &amp;&amp; drag.pointerId !== undefined &amp;&amp; event &amp;&amp; event.currentTarget &amp;&amp; typeof event.currentTarget.releasePointerCapture === &#39;function&#39;) {
+          try {
+            event.currentTarget.releasePointerCapture(drag.pointerId)
+          } catch (error) {
+            /* already released */
+          }
+        }
+        dragRef.current = null
+      }"><div style="{&quot;position&quot;:&quot;relative&quot;,&quot;width&quot;:1168,&quot;height&quot;:154}"><svg width="1168" height="154" viewBox="0 0 1168 154" role="img" aria-label="只读流程图" style="{&quot;display&quot;:&quot;block&quot;}"><defs><marker id="flow-panel-arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="var(--dsw-alias-border-l2)"></path></marker><marker id="flow-panel-arrow-on" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="var(--dsw-alias-brand-primary)"></path></marker><marker id="flow-panel-arrow-off" markerWidth="9" markerHeight="9" refX="7" refY="3.5" orient="auto"><path d="M0.5,0.5 L6.5,3.5 L0.5,6.5 z" fill="var(--dsw-alias-bg-layer-1)" stroke="var(--dsw-alias-label-secondary)" strokeWidth="1.2"></path></marker></defs><path d="M180 40 C218 40 218 40 248 40" stroke="var(--dsw-alias-brand-primary)" strokeWidth="2.1" strokeDasharray="undefined" fill="none" markerEnd="url(#flow-panel-arrow-on)" opacity="1"></path><path d="M424 40 C462 33 462 37.2 492 40" stroke="var(--dsw-alias-brand-primary)" strokeWidth="2.1" strokeDasharray="undefined" fill="none" markerEnd="url(#flow-panel-arrow-on)" opacity="1"></path><path d="M424 40 C462 47 462 116.8 492 114" stroke="var(--dsw-alias-brand-primary)" strokeWidth="2.1" strokeDasharray="undefined" fill="none" markerEnd="url(#flow-panel-arrow-on)" opacity="1"></path><path d="M668 40 C706 40 706 40 736 40" stroke="var(--dsw-alias-label-secondary)" strokeWidth="1.3" strokeDasharray="7 5" fill="none" markerEnd="url(#flow-panel-arrow-off)" opacity="0.85"></path><g><circle cx="706" cy="40" r="9" fill="var(--dsw-alias-bg-layer-1)" stroke="var(--dsw-alias-border-l2)" strokeWidth="1"></circle><text x="706" y="43.5" textAnchor="middle" style="{&quot;fill&quot;:&quot;var(--dsw-alias-label-secondary)&quot;,&quot;fontSize&quot;:&quot;10px&quot;,&quot;fontWeight&quot;:&quot;600&quot;}">1</text></g><path d="M668 114 C706 114 706 40 736 40" stroke="var(--dsw-alias-label-secondary)" strokeWidth="1.3" strokeDasharray="7 5" fill="none" markerEnd="url(#flow-panel-arrow-off)" opacity="0.85"></path><g><circle cx="706" cy="77" r="9" fill="var(--dsw-alias-bg-layer-1)" stroke="var(--dsw-alias-border-l2)" strokeWidth="1"></circle><text x="706" y="80.5" textAnchor="middle" style="{&quot;fill&quot;:&quot;var(--dsw-alias-label-secondary)&quot;,&quot;fontSize&quot;:&quot;10px&quot;,&quot;fontWeight&quot;:&quot;600&quot;}">2</text></g><path d="M912 40 C950 40 950 40 980 40" stroke="var(--dsw-alias-label-secondary)" strokeWidth="1.3" strokeDasharray="7 5" fill="none" markerEnd="url(#flow-panel-arrow-off)" opacity="0.85"></path><g><rect x="12" y="12" width="168" height="56" rx="9" fill="var(--dsw-alias-bg-layer-2)" stroke="var(--dsw-alias-border-l1)" strokeWidth="1.2"></rect><path d="M18 13 L23 13 L23 67 L18 67 Z" fill="var(--dsw-alias-border-l2)" opacity="0.9"></path><text x="31" y="33" style="{&quot;fill&quot;:&quot;var(--dsw-alias-label-primary)&quot;,&quot;fontSize&quot;:&quot;13px&quot;,&quot;fontWeight&quot;:&quot;700&quot;}">start</text><text x="31" y="50" style="{&quot;fill&quot;:&quot;var(--dsw-alias-border-l2)&quot;,&quot;fontSize&quot;:&quot;11px&quot;,&quot;fontWeight&quot;:&quot;600&quot;}">起点</text><text x="57" y="50" style="{&quot;fill&quot;:&quot;var(--dsw-alias-state-success-primary)&quot;,&quot;fontSize&quot;:&quot;11px&quot;,&quot;fontWeight&quot;:&quot;600&quot;}">· 成功</text></g><g><rect x="256" y="12" width="168" height="56" rx="9" fill="var(--dsw-alias-bg-layer-2)" stroke="var(--dsw-alias-border-l1)" strokeWidth="1.2"></rect><path d="M262 13 L267 13 L267 67 L262 67 Z" fill="var(--dsw-alias-brand-primary)" opacity="0.9"></path><text x="275" y="33" style="{&quot;fill&quot;:&quot;var(--dsw-alias-label-primary)&quot;,&quot;fontSize&quot;:&quot;13px&quot;,&quot;fontWeight&quot;:&quot;700&quot;}">worker</text><text x="275" y="50" style="{&quot;fill&quot;:&quot;var(--dsw-alias-brand-primary)&quot;,&quot;fontSize&quot;:&quot;11px&quot;,&quot;fontWeight&quot;:&quot;600&quot;}">会话</text><text x="301" y="50" style="{&quot;fill&quot;:&quot;var(--dsw-alias-state-success-primary)&quot;,&quot;fontSize&quot;:&quot;11px&quot;,&quot;fontWeight&quot;:&quot;600&quot;}">· 成功</text><text x="275" y="62" style="{&quot;fill&quot;:&quot;var(--dsw-alias-label-secondary)&quot;,&quot;fontSize&quot;:&quot;10px&quot;}">尝试 2 · 1.2s</text></g><g><rect x="500" y="12" width="168" height="56" rx="9" fill="var(--dsw-alias-bg-layer-2)" stroke="var(--dsw-alias-state-error-primary)" strokeWidth="2"></rect><path d="M506 13 L511 13 L511 67 L506 67 Z" fill="var(--dsw-alias-state-warn-primary)" opacity="0.9"></path><text x="519" y="33" style="{&quot;fill&quot;:&quot;var(--dsw-alias-label-primary)&quot;,&quot;fontSize&quot;:&quot;13px&quot;,&quot;fontWeight&quot;:&quot;700&quot;}">judge</text><circle cx="656" cy="25" r="6" fill="var(--dsw-alias-state-error-primary)"></circle><text x="656" y="29" textAnchor="middle" style="{&quot;fill&quot;:&quot;var(--dsw-alias-bg-layer-1)&quot;,&quot;fontSize&quot;:&quot;9px&quot;,&quot;fontWeight&quot;:&quot;700&quot;}">!</text><text x="519" y="50" style="{&quot;fill&quot;:&quot;var(--dsw-alias-state-warn-primary)&quot;,&quot;fontSize&quot;:&quot;11px&quot;,&quot;fontWeight&quot;:&quot;600&quot;}">判定</text><text x="545" y="50" style="{&quot;fill&quot;:&quot;var(--dsw-alias-state-error-primary)&quot;,&quot;fontSize&quot;:&quot;11px&quot;,&quot;fontWeight&quot;:&quot;600&quot;}">· 失败</text><text x="519" y="62" style="{&quot;fill&quot;:&quot;var(--dsw-alias-label-secondary)&quot;,&quot;fontSize&quot;:&quot;10px&quot;}">E_OUTPUT_INVALID</text></g><g><rect x="500" y="86" width="168" height="56" rx="9" fill="var(--dsw-alias-bg-layer-2)" stroke="var(--dsw-alias-border-l1)" strokeWidth="1.2"></rect><path d="M506 87 L511 87 L511 141 L506 141 Z" fill="var(--dsw-alias-state-error-primary)" opacity="0.9"></path><text x="519" y="107" style="{&quot;fill&quot;:&quot;var(--dsw-alias-label-primary)&quot;,&quot;fontSize&quot;:&quot;13px&quot;,&quot;fontWeight&quot;:&quot;700&quot;}">gate</text><text x="519" y="124" style="{&quot;fill&quot;:&quot;var(--dsw-alias-state-error-primary)&quot;,&quot;fontSize&quot;:&quot;11px&quot;,&quot;fontWeight&quot;:&quot;600&quot;}">人工门禁</text><text x="567" y="124" style="{&quot;fill&quot;:&quot;var(--dsw-alias-state-warn-primary)&quot;,&quot;fontSize&quot;:&quot;11px&quot;,&quot;fontWeight&quot;:&quot;600&quot;}">· 运行中</text></g><g><rect x="744" y="12" width="168" height="56" rx="9" fill="var(--dsw-alias-bg-layer-2)" stroke="var(--dsw-alias-border-l1)" strokeWidth="1.2"></rect><path d="M750 13 L755 13 L755 67 L750 67 Z" fill="var(--dsw-alias-state-success-primary)" opacity="0.9"></path><text x="763" y="33" style="{&quot;fill&quot;:&quot;var(--dsw-alias-label-primary)&quot;,&quot;fontSize&quot;:&quot;13px&quot;,&quot;fontWeight&quot;:&quot;700&quot;}">join</text><text x="763" y="50" style="{&quot;fill&quot;:&quot;var(--dsw-alias-state-success-primary)&quot;,&quot;fontSize&quot;:&quot;11px&quot;,&quot;fontWeight&quot;:&quot;600&quot;}">汇聚</text><text x="789" y="50" style="{&quot;fill&quot;:&quot;var(--dsw-alias-label-secondary)&quot;,&quot;fontSize&quot;:&quot;11px&quot;,&quot;fontWeight&quot;:&quot;600&quot;}">· 待执行</text></g><g><rect x="988" y="12" width="168" height="56" rx="9" fill="var(--dsw-alias-bg-layer-2)" stroke="var(--dsw-alias-border-l1)" strokeWidth="1.2"></rect><path d="M994 13 L999 13 L999 67 L994 67 Z" fill="var(--dsw-alias-border-l2)" opacity="0.9"></path><text x="1007" y="33" style="{&quot;fill&quot;:&quot;var(--dsw-alias-label-primary)&quot;,&quot;fontSize&quot;:&quot;13px&quot;,&quot;fontWeight&quot;:&quot;700&quot;}">end</text><text x="1007" y="50" style="{&quot;fill&quot;:&quot;var(--dsw-alias-border-l2)&quot;,&quot;fontSize&quot;:&quot;11px&quot;,&quot;fontWeight&quot;:&quot;600&quot;}">终点</text><text x="1033" y="50" style="{&quot;fill&quot;:&quot;var(--dsw-alias-label-secondary)&quot;,&quot;fontSize&quot;:&quot;11px&quot;,&quot;fontWeight&quot;:&quot;600&quot;}">· 待执行</text></g></svg></div></div></div>
+=== nodeTreeView ===
+<div style="undefined"><div style="undefined">节点树（6）</div><div style="undefined"><div style="undefined"><span style="undefined">R-tu14c-flow-golden</span><span style="undefined">running</span></div></div><div style="undefined"><div role="button" tabIndex="0" aria-expanded="false" style="{&quot;cursor&quot;:&quot;pointer&quot;}" onClick="function () {
+                activate(node.id)
+              }" onKeyDown="function (event) {
+                if (event &amp;&amp; (event.key === &#39;Enter&#39; || event.key === &#39; &#39;)) {
+                  if (event.key === &#39; &#39; &amp;&amp; typeof event.preventDefault === &#39;function&#39;) event.preventDefault()
+                  activate(node.id)
+                }
+              }"><span style="undefined">▸</span><span style="undefined">start</span><span style="undefined">succeeded</span><span style="undefined">start</span></div></div><div style="undefined"><div role="button" tabIndex="0" aria-expanded="true" style="{&quot;cursor&quot;:&quot;pointer&quot;}" onClick="function () {
+                activate(node.id)
+              }" onKeyDown="function (event) {
+                if (event &amp;&amp; (event.key === &#39;Enter&#39; || event.key === &#39; &#39;)) {
+                  if (event.key === &#39; &#39; &amp;&amp; typeof event.preventDefault === &#39;function&#39;) event.preventDefault()
+                  activate(node.id)
+                }
+              }"><span style="undefined">▾</span><span style="undefined">worker</span><span style="undefined">succeeded</span><span style="undefined">session</span></div><pre style="undefined">工作产出预览</pre></div><div style="undefined"><div role="button" tabIndex="0" aria-expanded="false" style="{&quot;cursor&quot;:&quot;pointer&quot;}" onClick="function () {
+                activate(node.id)
+              }" onKeyDown="function (event) {
+                if (event &amp;&amp; (event.key === &#39;Enter&#39; || event.key === &#39; &#39;)) {
+                  if (event.key === &#39; &#39; &amp;&amp; typeof event.preventDefault === &#39;function&#39;) event.preventDefault()
+                  activate(node.id)
+                }
+              }"><span style="undefined">▸</span><span style="undefined">judge</span><span style="undefined">failed</span><span style="undefined">judge</span></div></div><div style="undefined"><div role="button" tabIndex="0" aria-expanded="true" style="{&quot;cursor&quot;:&quot;pointer&quot;}" onClick="function () {
+                activate(node.id)
+              }" onKeyDown="function (event) {
+                if (event &amp;&amp; (event.key === &#39;Enter&#39; || event.key === &#39; &#39;)) {
+                  if (event.key === &#39; &#39; &amp;&amp; typeof event.preventDefault === &#39;function&#39;) event.preventDefault()
+                  activate(node.id)
+                }
+              }"><span style="undefined">▾</span><span style="undefined">gate</span><span style="undefined">running</span><span style="undefined">human_gate</span></div><pre style="undefined">门禁提示</pre></div><div style="undefined"><div role="button" tabIndex="0" aria-expanded="false" style="{&quot;cursor&quot;:&quot;pointer&quot;}" onClick="function () {
+                activate(node.id)
+              }" onKeyDown="function (event) {
+                if (event &amp;&amp; (event.key === &#39;Enter&#39; || event.key === &#39; &#39;)) {
+                  if (event.key === &#39; &#39; &amp;&amp; typeof event.preventDefault === &#39;function&#39;) event.preventDefault()
+                  activate(node.id)
+                }
+              }"><span style="undefined">▸</span><span style="undefined">join</span><span style="undefined">pending</span><span style="undefined">join</span></div></div><div style="undefined"><div role="button" tabIndex="0" aria-expanded="false" style="{&quot;cursor&quot;:&quot;pointer&quot;}" onClick="function () {
+                activate(node.id)
+              }" onKeyDown="function (event) {
+                if (event &amp;&amp; (event.key === &#39;Enter&#39; || event.key === &#39; &#39;)) {
+                  if (event.key === &#39; &#39; &amp;&amp; typeof event.preventDefault === &#39;function&#39;) event.preventDefault()
+                  activate(node.id)
+                }
+              }"><span style="undefined">▸</span><span style="undefined">end</span><span style="undefined">pending</span><span style="undefined">end</span></div></div></div>

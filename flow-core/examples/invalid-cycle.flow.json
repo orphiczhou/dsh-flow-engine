@@ -1,0 +1,19 @@
+{
+  "id": "demo.invalid-cycle",
+  "title": "反例：带环 + 悬挂边 + 不可达节点（用于验证 compile 一次列全 violations）",
+  "dslVersion": "0.1",
+  "variables": {},
+  "nodes": [
+    { "id": "start", "type": "start", "title": "开始" },
+    { "id": "a", "type": "code", "title": "a", "config": { "expr": { "literal": 1 } } },
+    { "id": "b", "type": "code", "title": "b", "config": { "expr": { "literal": 2 } } },
+    { "id": "orphan", "type": "code", "title": "不可达节点", "config": { "expr": { "literal": 3 } } },
+    { "id": "end", "type": "end", "title": "收口" }
+  ],
+  "edges": [
+    { "from": "start", "to": "a" },
+    { "from": "a", "to": "b" },
+    { "from": "b", "to": "a" },
+    { "from": "a", "to": "ghost" }
+  ]
+}

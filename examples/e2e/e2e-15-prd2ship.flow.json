@@ -1,0 +1,658 @@
+{
+  "id": "e2e-15-prd2ship",
+  "version": "1",
+  "title": "E2E-15 PRD→UX→架构→实现→签字→终局裁决（多层声明式子计划流水线）",
+  "description": "PRD 起草+评审（子计划，onChildFailed=degrade 失败降级）→ UX 方案（子计划，fail）→ 架构设计与嵌套评审（两级声明式子计划）→ 实现与质检（子计划，fail）→ 交付签字人工门（拒绝路由到回炉出口）→ 终局 judge 裁决（deliver/rework/escalate 三出口 + onInvalid=fallback 落 judgeFallback 变量路由到升级出口）。引擎面：dag（声明式子计划 config.subplan）。limits 取 D-07 帽内值。",
+  "variables": {
+    "product": "智能日程助手"
+  },
+  "limits": {
+    "maxNodes": 40,
+    "maxConcurrency": 3,
+    "maxRunMs": 7200000,
+    "nodeTimeoutMs": 900000
+  },
+  "permissions": {
+    "tier": "safe"
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "title": "开始"
+    },
+    {
+      "id": "prd",
+      "type": "session",
+      "title": "PRD 负责人（子计划 L1：起草+评审；子失败降级）",
+      "config": {
+        "prompt": "你是 PRD 负责人。产品：{{vars.product}}。请给出这份 PRD 的主题一句话与标题，供下游起草使用。不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"theme\": \"一句话主题\", \"headline\": \"PRD 标题\"}",
+        "outputPolicy": {
+          "combine": "own"
+        },
+        "onChildFailed": "degrade",
+        "subplan": {
+          "mode": "declared",
+          "share": 0.15,
+          "nodes": [
+            {
+              "id": "start",
+              "type": "start",
+              "title": "PRD 子计划开始"
+            },
+            {
+              "id": "prd-draft",
+              "type": "session",
+              "title": "PRD 起草",
+              "config": {
+                "prompt": "上级主题（仅供理解，不要照抄）：{{parent.theme}}\n请写出 PRD 草案正文（两段以内）与要交付的三项验收点。不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"draft\": \"草案正文\", \"accepts\": [\"验收点1\", \"验收点2\", \"验收点3\"]}",
+                "outputSchema": {
+                  "type": "object",
+                  "required": [
+                    "draft",
+                    "accepts"
+                  ],
+                  "properties": {
+                    "draft": {
+                      "type": "string"
+                    },
+                    "accepts": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "agentOptions": {
+                  "provider": "zai-coding-cn",
+                  "model": "glm-5.3-flash",
+                  "reasoningEffort": "low"
+                }
+              }
+            },
+            {
+              "id": "prd-check",
+              "type": "session",
+              "title": "PRD 评审",
+              "config": {
+                "prompt": "上级主题（仅供理解，不要照抄）：{{parent.theme}}\n待评审草案：{{nodes.prd-draft.output.draft}}\n请评审这份草案：给出是否通过与一条改进意见。不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"pass\": true, \"note\": \"一条改进意见\"}",
+                "outputSchema": {
+                  "type": "object",
+                  "required": [
+                    "pass",
+                    "note"
+                  ],
+                  "properties": {
+                    "pass": {
+                      "type": "boolean"
+                    },
+                    "note": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "agentOptions": {
+                  "provider": "xiaomi",
+                  "model": "mimo-v2.6-flash",
+                  "reasoningEffort": "low"
+                }
+              }
+            },
+            {
+              "id": "end",
+              "type": "end",
+              "title": "PRD 子计划结束",
+              "config": {
+                "value": {
+                  "obj": {
+                    "checked": true
+                  }
+                }
+              }
+            }
+          ],
+          "edges": [
+            {
+              "from": "start",
+              "to": "prd-draft"
+            },
+            {
+              "from": "prd-draft",
+              "to": "prd-check"
+            },
+            {
+              "from": "prd-check",
+              "to": "end"
+            }
+          ]
+        },
+        "agentOptions": {
+          "provider": "zai-coding-cn",
+          "model": "glm-5.3-flash",
+          "reasoningEffort": "low"
+        }
+      }
+    },
+    {
+      "id": "ux",
+      "type": "session",
+      "title": "UX 负责人（子计划 L1：方案；子失败即停）",
+      "config": {
+        "prompt": "你是 UX 负责人。产品：{{vars.product}}。请给出本次体验设计的任务一句话。不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"task\": \"一句话任务\"}",
+        "outputPolicy": {
+          "combine": "own"
+        },
+        "onChildFailed": "fail",
+        "subplan": {
+          "mode": "declared",
+          "share": 0.2,
+          "nodes": [
+            {
+              "id": "start",
+              "type": "start",
+              "title": "UX 子计划开始"
+            },
+            {
+              "id": "ux-flows",
+              "type": "session",
+              "title": "UX 流程设计",
+              "config": {
+                "prompt": "上级任务（仅供理解，不要照抄）：{{parent.task}}\n请给出两条关键用户流程与各一句说明。不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"flows\": [\"流程1：说明\", \"流程2：说明\"]}",
+                "outputSchema": {
+                  "type": "object",
+                  "required": [
+                    "flows"
+                  ],
+                  "properties": {
+                    "flows": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "agentOptions": {
+                  "provider": "zai-coding-cn",
+                  "model": "glm-5.3-flash",
+                  "reasoningEffort": "low"
+                }
+              }
+            },
+            {
+              "id": "end",
+              "type": "end",
+              "title": "UX 子计划结束"
+            }
+          ],
+          "edges": [
+            {
+              "from": "start",
+              "to": "ux-flows"
+            },
+            {
+              "from": "ux-flows",
+              "to": "end"
+            }
+          ]
+        },
+        "agentOptions": {
+          "provider": "zai-coding-cn",
+          "model": "glm-5.3-flash",
+          "reasoningEffort": "low"
+        }
+      }
+    },
+    {
+      "id": "arch",
+      "type": "session",
+      "title": "架构负责人（子计划 L1：设计+备注；内嵌 L2 评审子计划）",
+      "config": {
+        "prompt": "你是架构负责人。产品：{{vars.product}}。请给出本次架构设计的任务一句话。不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"task\": \"一句话任务\"}",
+        "outputPolicy": {
+          "combine": "own"
+        },
+        "onChildFailed": "fail",
+        "subplan": {
+          "mode": "declared",
+          "share": 0.35,
+          "nodes": [
+            {
+              "id": "start",
+              "type": "start",
+              "title": "架构子计划开始"
+            },
+            {
+              "id": "arch-design",
+              "type": "session",
+              "title": "架构设计（内嵌 L2 评审子计划）",
+              "config": {
+                "prompt": "上级任务（仅供理解，不要照抄）：{{parent.task}}\n请给出核心组件名与一句话职责。不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"component\": \"组件名\", \"duty\": \"一句话职责\"}",
+                "outputPolicy": {
+                  "combine": "own"
+                },
+                "onChildFailed": "fail",
+                "subplan": {
+                  "mode": "declared",
+                  "share": 0.6,
+                  "nodes": [
+                    {
+                      "id": "start",
+                      "type": "start",
+                      "title": "架构评审子计划（L2）开始"
+                    },
+                    {
+                      "id": "arch-review",
+                      "type": "session",
+                      "title": "架构评审",
+                      "config": {
+                        "prompt": "被评审组件（仅供理解，不要照抄）：{{parent.component}}\n请评审该组件职责切分：给出是否合理与一条建议。不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"sound\": true, \"advice\": \"一条建议\"}",
+                        "outputSchema": {
+                          "type": "object",
+                          "required": [
+                            "sound",
+                            "advice"
+                          ],
+                          "properties": {
+                            "sound": {
+                              "type": "boolean"
+                            },
+                            "advice": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "agentOptions": {
+                          "provider": "xiaomi",
+                          "model": "mimo-v2.6-flash",
+                          "reasoningEffort": "low"
+                        }
+                      }
+                    },
+                    {
+                      "id": "end",
+                      "type": "end",
+                      "title": "架构评审子计划（L2）结束"
+                    }
+                  ],
+                  "edges": [
+                    {
+                      "from": "start",
+                      "to": "arch-review"
+                    },
+                    {
+                      "from": "arch-review",
+                      "to": "end"
+                    }
+                  ]
+                },
+                "agentOptions": {
+                  "provider": "zai-coding-cn",
+                  "model": "glm-5.3-flash",
+                  "reasoningEffort": "low"
+                }
+              }
+            },
+            {
+              "id": "arch-notes",
+              "type": "session",
+              "title": "架构备注",
+              "config": {
+                "prompt": "核心组件（仅供理解，不要照抄）：{{nodes.arch-design.output.component}}\n请给出一条部署备注。不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"note\": \"一条部署备注\"}",
+                "outputSchema": {
+                  "type": "object",
+                  "required": [
+                    "note"
+                  ],
+                  "properties": {
+                    "note": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "agentOptions": {
+                  "provider": "zai-coding-cn",
+                  "model": "glm-5.3-flash",
+                  "reasoningEffort": "low"
+                }
+              }
+            },
+            {
+              "id": "end",
+              "type": "end",
+              "title": "架构子计划（L1）结束"
+            }
+          ],
+          "edges": [
+            {
+              "from": "start",
+              "to": "arch-design"
+            },
+            {
+              "from": "arch-design",
+              "to": "arch-notes"
+            },
+            {
+              "from": "arch-notes",
+              "to": "end"
+            }
+          ]
+        },
+        "agentOptions": {
+          "provider": "zai-coding-cn",
+          "model": "glm-5.3-flash",
+          "reasoningEffort": "low"
+        }
+      }
+    },
+    {
+      "id": "impl",
+      "type": "session",
+      "title": "实现负责人（子计划 L1：编码+质检；子失败即停）",
+      "config": {
+        "prompt": "你是实现负责人。产品：{{vars.product}}。请给出本次实现的任务一句话。不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"task\": \"一句话任务\"}",
+        "outputPolicy": {
+          "combine": "child"
+        },
+        "onChildFailed": "fail",
+        "subplan": {
+          "mode": "declared",
+          "share": 0.3,
+          "nodes": [
+            {
+              "id": "start",
+              "type": "start",
+              "title": "实现子计划开始"
+            },
+            {
+              "id": "impl-code",
+              "type": "session",
+              "title": "编码实现",
+              "config": {
+                "prompt": "上级任务（仅供理解，不要照抄）：{{parent.task}}\n请给出实现摘要与是否就绪。不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"ready\": true, \"summary\": \"一句话实现摘要\"}",
+                "outputSchema": {
+                  "type": "object",
+                  "required": [
+                    "ready",
+                    "summary"
+                  ],
+                  "properties": {
+                    "ready": {
+                      "type": "boolean"
+                    },
+                    "summary": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "agentOptions": {
+                  "provider": "zai-coding-cn",
+                  "model": "glm-5.3-flash",
+                  "reasoningEffort": "low"
+                }
+              }
+            },
+            {
+              "id": "impl-qa",
+              "type": "session",
+              "title": "质检",
+              "config": {
+                "prompt": "实现摘要（仅供理解，不要照抄）：{{nodes.impl-code.output.summary}}\n请对实现做质检：给出通过与否与发现数。不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"pass\": true, \"findings\": 0}",
+                "outputSchema": {
+                  "type": "object",
+                  "required": [
+                    "pass",
+                    "findings"
+                  ],
+                  "properties": {
+                    "pass": {
+                      "type": "boolean"
+                    },
+                    "findings": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "agentOptions": {
+                  "provider": "xiaomi",
+                  "model": "mimo-v2.6-flash",
+                  "reasoningEffort": "low"
+                }
+              }
+            },
+            {
+              "id": "end",
+              "type": "end",
+              "title": "实现子计划结束（汇总交付证据）",
+              "config": {
+                "value": {
+                  "obj": {
+                    "ready": "@nodes.impl-code.output.ready",
+                    "summary": "@nodes.impl-code.output.summary",
+                    "qaPass": "@nodes.impl-qa.output.pass",
+                    "findings": "@nodes.impl-qa.output.findings"
+                  }
+                }
+              }
+            }
+          ],
+          "edges": [
+            {
+              "from": "start",
+              "to": "impl-code"
+            },
+            {
+              "from": "impl-code",
+              "to": "impl-qa"
+            },
+            {
+              "from": "impl-qa",
+              "to": "end"
+            }
+          ]
+        },
+        "agentOptions": {
+          "provider": "zai-coding-cn",
+          "model": "glm-5.3-flash",
+          "reasoningEffort": "low"
+        }
+      }
+    },
+    {
+      "id": "gate-sign",
+      "type": "human_gate",
+      "title": "交付签字门（PRD/架构/实现确认）",
+      "config": {
+        "prompt": "产品 {{vars.product}} 已完成 PRD、UX、架构（含嵌套评审）与实现（含质检）。请人工签字确认是否进入终局交付裁决。批准后将由终局 judge 裁决 deliver/rework/escalate；拒绝将直接进入回炉出口。",
+        "choices": [
+          "approve",
+          "reject"
+        ],
+        "onReject": {
+          "policy": "route",
+          "to": "end-rework"
+        }
+      }
+    },
+    {
+      "id": "verdict",
+      "type": "judge",
+      "title": "终局裁决",
+      "config": {
+        "prompt": "你是终局裁决人。PRD 主题：{{nodes.prd.output.theme}}。实现子计划汇总——就绪：{{nodes.impl.output.ready}}；质检通过：{{nodes.impl.output.qaPass}}；质检发现数：{{nodes.impl.output.findings}}。请据此裁决本次交付的最终去向。",
+        "rubric": [
+          "实现就绪且质检通过、发现数为 0 → deliver",
+          "实现就绪但质检仍有发现 → rework",
+          "实现未就绪或质检不通过 → escalate"
+        ],
+        "choices": [
+          "deliver",
+          "rework",
+          "escalate"
+        ],
+        "minConfidence": 0.6,
+        "onInvalid": "fallback",
+        "fallbackVar": "judgeFallback",
+        "agentOptions": {
+          "provider": "xiaomi",
+          "model": "mimo-v2.6-flash",
+          "reasoningEffort": "low"
+        }
+      },
+      "io": {
+        "setVariables": {
+          "shipVerdict": "@result.choice"
+        }
+      }
+    },
+    {
+      "id": "end-deliver",
+      "type": "end",
+      "title": "交付出口",
+      "config": {
+        "value": {
+          "obj": {
+            "shipped": true,
+            "verdict": "@nodes.verdict.output.choice",
+            "prd_theme": "@nodes.prd.output.theme",
+            "impl_summary": "@nodes.impl.output.summary"
+          }
+        }
+      }
+    },
+    {
+      "id": "end-rework",
+      "type": "end",
+      "title": "回炉出口（签字拒绝 / 裁决 rework）",
+      "config": {
+        "value": {
+          "obj": {
+            "shipped": false,
+            "verdict": {
+              "if": [
+                "@nodes.verdict.output.choice",
+                "@nodes.verdict.output.choice",
+                "gate-rejected"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "end-escalate",
+      "type": "end",
+      "title": "升级出口",
+      "config": {
+        "value": {
+          "if": [
+            {
+              "eq": [
+                "@vars.judgeFallback",
+                true
+              ]
+            },
+            {
+              "obj": {
+                "shipped": false,
+                "escalated": true,
+                "judgeFallback": true
+              }
+            },
+            {
+              "obj": {
+                "shipped": false,
+                "escalated": true,
+                "verdict": "escalate"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "to": "prd"
+    },
+    {
+      "from": "prd",
+      "to": "ux"
+    },
+    {
+      "from": "ux",
+      "to": "arch"
+    },
+    {
+      "from": "arch",
+      "to": "impl"
+    },
+    {
+      "from": "impl",
+      "to": "gate-sign"
+    },
+    {
+      "from": "gate-sign",
+      "to": "verdict"
+    },
+    {
+      "from": "gate-sign",
+      "to": "end-rework",
+      "when": {
+        "eq": [
+          "@nodes.gate-sign.output.decision",
+          "reject"
+        ]
+      }
+    },
+    {
+      "from": "verdict",
+      "to": "end-deliver",
+      "when": {
+        "eq": [
+          "@nodes.verdict.output.choice",
+          "deliver"
+        ]
+      }
+    },
+    {
+      "from": "verdict",
+      "to": "end-rework",
+      "when": {
+        "eq": [
+          "@nodes.verdict.output.choice",
+          "rework"
+        ]
+      }
+    },
+    {
+      "from": "verdict",
+      "to": "end-escalate",
+      "when": {
+        "or": [
+          {
+            "eq": [
+              "@nodes.verdict.output.choice",
+              "escalate"
+            ]
+          },
+          {
+            "eq": [
+              "@vars.judgeFallback",
+              true
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

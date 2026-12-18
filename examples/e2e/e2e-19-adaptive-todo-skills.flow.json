@@ -1,0 +1,66 @@
+{
+  "id": "e2e-19-adaptive-todo-skills",
+  "version": "1",
+  "variables": {
+    "topic": "节点自主动态子计划为什么要声明技能"
+  },
+  "limits": { "nodeTimeoutMs": 600000, "maxRunMs": 900000, "maxNodes": 12, "maxConcurrency": 3 },
+  "nodes": [
+    { "id": "start", "type": "start", "title": "开始（固定主干）" },
+    {
+      "id": "lead-adaptive",
+      "type": "session",
+      "title": "自适应主导节点：绑定 sk.lead-adaptive + todo_write + dag_subplan_run",
+      "config": {
+        "subplan": { "mode": "adaptive" },
+        "skills": [
+          { "id": "sk.lead-adaptive", "version": "1.0.0", "mode": "append" }
+        ],
+        "prompt": "你已绑定技能模板 sk.lead-adaptive（append），它是你的行为准则。你是固定主干上的自适应主导节点。请严格按顺序完成，同一时刻仅一个 dag_subplan_run in-flight：\n1) 先调用 todo_write，安排恰好 3 步待办，每步 content 写明动作与可验证完成判据（第 1 步：准备并提交子计划，判据：子计划调用返回；第 2 步：读取工具返回并核对 output.answer，判据：拿到 answer；第 3 步：收敛并输出结果，判据：最终 JSON 含 todos 与 summary）。开始某步改为 in_progress，完成才改为 completed，不得把未完成步骤标为 completed。\n2) 调用 dag_subplan_run 一次：不传 template，plan 传下面标记之间的完整 JSON 对象（逐字使用，保留 worker 节点 config.skills 的声明），vars 传 {\"topic\":\"节点自主动态子计划为什么要声明技能\"}。\n[CHILD_PLAN_JSON_BEGIN]\n{\"id\":\"adaptive-todo-child\",\"title\":\"带技能声明的自适应子计划\",\"variables\":{\"topic\":\"节点自主动态子计划为什么要声明技能\"},\"nodes\":[{\"id\":\"start\",\"type\":\"start\"},{\"id\":\"worker\",\"type\":\"session\",\"title\":\"声明技能的子计划工作节点\",\"config\":{\"skills\":[{\"id\":\"sk.adaptive-worker\",\"version\":\"1.0.0\",\"mode\":\"append\"}],\"prompt\":\"请用一句不超过 50 字的中文回答：节点自主动态子计划为什么要声明技能？不要调用任何工具。只输出一个 JSON 围栏代码块，块内是只含 answer 字符串字段的 JSON 对象，answer 取值为那句话。\",\"outputSchema\":{\"type\":\"object\",\"required\":[\"answer\"],\"properties\":{\"answer\":{\"type\":\"string\"}},\"additionalProperties\":false}}},{\"id\":\"end\",\"type\":\"end\",\"config\":{\"value\":{\"obj\":{\"answer\":\"@nodes.worker.output.answer\"}}}}],\"edges\":[{\"from\":\"start\",\"to\":\"worker\"},{\"from\":\"worker\",\"to\":\"end\"}]}\n[CHILD_PLAN_JSON_END]\n内嵌子计划内不得使用模板占位符（worker prompt 已写死主题文字，e2e-14 先例）；动态子计划内不得放 human_gate 或 parent 占位符。\n3) 工具返回后：若 ok=true，把第 2 步待办标为 completed，answer 取返回值的 output.answer，subplan_ok=true；若 ok=false，先读 error.code 与 error.message，可修正 vars 或 plan 后重试至多 1 次（禁止无变化原样重试；同一子计划重试上限 2 次），仍失败则把第 2 步保持 pending，subplan_ok=false，answer 为空字符串，summary 写明错误；不得编造结果。\n4) 收敛后先更新 todo_write 最终状态，再只输出一个 JSON 围栏代码块（围栏外不要文字），内容形如：{\"todos\":[{\"content\":\"步骤1\",\"status\":\"completed\"},{\"content\":\"步骤2\",\"status\":\"completed\"},{\"content\":\"步骤3\",\"status\":\"completed\"}],\"summary\":\"一句话结论\",\"subplan_ok\":true,\"answer\":\"子计划 output.answer\",\"skills_declared\":true}。todos 必须列出全部 3 步的最终状态及各自的 content；skills_declared 表示子计划 worker 已声明 config.skills（本示例固定为 true）。",
+        "outputSchema": {
+          "type": "object",
+          "required": ["todos", "summary", "subplan_ok", "answer", "skills_declared"],
+          "properties": {
+            "todos": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["content", "status"],
+                "properties": {
+                  "content": { "type": "string" },
+                  "status": { "type": "string" }
+                },
+                "additionalProperties": false
+              }
+            },
+            "summary": { "type": "string" },
+            "subplan_ok": { "type": "boolean" },
+            "answer": { "type": "string" },
+            "skills_declared": { "type": "boolean" }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "id": "end",
+      "type": "end",
+      "title": "结束（固定主干）",
+      "config": {
+        "value": {
+          "obj": {
+            "todos": "@nodes.lead-adaptive.output.todos",
+            "summary": "@nodes.lead-adaptive.output.summary",
+            "subplan_ok": "@nodes.lead-adaptive.output.subplan_ok",
+            "answer": "@nodes.lead-adaptive.output.answer",
+            "skills_declared": "@nodes.lead-adaptive.output.skills_declared"
+          }
+        }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "start", "to": "lead-adaptive" },
+    { "from": "lead-adaptive", "to": "end" }
+  ]
+}

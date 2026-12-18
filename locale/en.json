@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Flow engine",
+    "description": "Declarative DAG flows in which every node runs as a real DSH session: deterministic scheduling, session-to-session data passing, JSONL journal and resume."
+  }
+}

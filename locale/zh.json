@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "动态流程引擎",
+    "description": "把 DAG 流程中的每个节点跑成真实 DSH 会话：确定性调度、会话间数据传递、JSONL journal 与断点续跑。"
+  }
+}

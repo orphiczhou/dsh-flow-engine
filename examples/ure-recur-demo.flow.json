@@ -1,0 +1,54 @@
+{
+  "id": "ure-recur-demo",
+  "version": "1",
+  "variables": {
+    "topic": "用一句话说明递归子计划的好处"
+  },
+  "limits": { "nodeTimeoutMs": 600000, "maxRunMs": 900000 },
+  "nodes": [
+    { "id": "start", "type": "start", "title": "开始" },
+    {
+      "id": "lead",
+      "type": "session",
+      "title": "负责人：拆解任务（带子计划）",
+      "config": {
+        "prompt": "你是负责人。主题：{{vars.topic}}。\n请把主题拆成 3 个要点。不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"outline\": [\"要点1\", \"要点2\", \"要点3\"]}",
+        "outputPolicy": { "combine": "own" },
+        "onChildFailed": "fail",
+        "subplan": {
+          "mode": "declared",
+          "nodes": [
+            { "id": "start", "type": "start", "title": "子计划开始" },
+            {
+              "id": "writer",
+              "type": "session",
+              "title": "执行者：逐点展开",
+              "config": {
+                "prompt": "根据负责人的提纲：{{parent.outline}}\n把每个要点各展开成一句话。不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"draft\": [\"展开1\", \"展开2\", \"展开3\"]}"
+              }
+            },
+            {
+              "id": "checker",
+              "type": "session",
+              "title": "复核者：检查草稿",
+              "config": {
+                "prompt": "检查这份草稿：{{nodes.writer.output}}\n不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"verdict\": \"pass 或 fix\", \"note\": \"一句话说明\"}"
+              }
+            },
+            { "id": "end", "type": "end", "title": "子计划结束" }
+          ],
+          "edges": [
+            { "from": "start", "to": "writer" },
+            { "from": "writer", "to": "checker" },
+            { "from": "checker", "to": "end" }
+          ]
+        }
+      }
+    },
+    { "id": "end", "type": "end", "title": "结束" }
+  ],
+  "edges": [
+    { "from": "start", "to": "lead" },
+    { "from": "lead", "to": "end" }
+  ]
+}

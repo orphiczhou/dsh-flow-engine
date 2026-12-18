@@ -1,0 +1,15 @@
+{
+  "name": "@local/flow-core-mvp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "DSH 动态流程引擎 — 纯内核 MVP（确定性 DAG 调度 / 可插拔会话执行器 / 门禁 / journal+resume）",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test test",
+    "demo": "node cli.mjs run examples/demo.flow.json --journal .flow-journal"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

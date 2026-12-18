@@ -1,0 +1,87 @@
+{
+  "id": "e2e-18-adaptive-modes",
+  "version": "1",
+  "variables": {
+    "topic": "节点自主动态子计划",
+    "topicRisk": "节点自主动态子计划的风险"
+  },
+  "limits": { "nodeTimeoutMs": 600000, "maxRunMs": 900000, "maxNodes": 12, "maxConcurrency": 3 },
+  "nodes": [
+    { "id": "start", "type": "start", "title": "开始（固定主干）" },
+    {
+      "id": "lead-a",
+      "type": "session",
+      "title": "自适应 A（收益线）：一次 dag_subplan_run",
+      "config": {
+        "subplan": { "mode": "adaptive" },
+        "prompt": "你是固定主干上的自适应节点 A（收益线）。只调用一次 dag_subplan_run（不要调用其他工具、不要重试）。调用时 plan 传下面这个完整 flow DSL 对象，vars 传 {\"topic\": \"节点自主动态子计划\"}：\n{\n  \"id\": \"adaptive-benefit-sub\",\n  \"title\": \"收益线子计划\",\n  \"variables\": { \"topic\": \"节点自主动态子计划\" },\n  \"nodes\": [\n    { \"id\": \"start\", \"type\": \"start\" },\n    { \"id\": \"worker\", \"type\": \"session\", \"title\": \"回答收益\", \"config\": { \"prompt\": \"请用一句不超过 40 字的中文回答：节点自主动态子计划有什么好处？不要调用任何工具。只输出一个 JSON 围栏代码块，块内 JSON 形如 {\\\"answer\\\":\\\"一句话\\\"}。\", \"outputSchema\": { \"type\": \"object\", \"required\": [\"answer\"], \"properties\": { \"answer\": { \"type\": \"string\" } }, \"additionalProperties\": false } } },\n    { \"id\": \"end\", \"type\": \"end\", \"config\": { \"value\": { \"obj\": { \"answer\": \"@nodes.worker.output.answer\" } } } }\n  ],\n  \"edges\": [ { \"from\": \"start\", \"to\": \"worker\" }, { \"from\": \"worker\", \"to\": \"end\" } ]\n}\n注意：上面 worker 的 prompt 已写死具体主题文字；内嵌子计划内不得使用模板占位符（e2e-14 先例）；子计划里不得放 parent 占位符或 human_gate。工具返回 ok=true 时，最终的 answer 取工具返回值的 output.answer。工具返回后立即结束，不分轮汇报。最终回答只包含一个 ```json 围栏代码块（围栏外无文字）：{\"role\":\"benefit\",\"subplan_ok\":true,\"answer\":\"子计划给出的答案\"}；若工具返回 ok=false，则输出 {\"role\":\"benefit\",\"subplan_ok\":false,\"answer\":\"\"}。",
+        "outputSchema": {
+          "type": "object",
+          "required": ["role", "subplan_ok", "answer"],
+          "properties": {
+            "role": { "type": "string", "enum": ["benefit"] },
+            "subplan_ok": { "type": "boolean" },
+            "answer": { "type": "string" }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "id": "lead-b",
+      "type": "session",
+      "title": "自适应 B（风险线）：一次 dag_subplan_run",
+      "config": {
+        "subplan": { "mode": "adaptive" },
+        "prompt": "你是固定主干上的自适应节点 B（风险线）。只调用一次 dag_subplan_run（不要调用其他工具、不要重试）。调用时 plan 传下面这个完整 flow DSL 对象，vars 传 {\"topicRisk\": \"节点自主动态子计划的风险\"}：\n{\n  \"id\": \"adaptive-risk-sub\",\n  \"title\": \"风险线子计划\",\n  \"variables\": { \"topicRisk\": \"节点自主动态子计划的风险\" },\n  \"nodes\": [\n    { \"id\": \"start\", \"type\": \"start\" },\n    { \"id\": \"worker\", \"type\": \"session\", \"title\": \"回答风险\", \"config\": { \"prompt\": \"请用一句不超过 40 字的中文指出：节点自主动态子计划的风险有哪些？只给出一条最重要的风险。不要调用任何工具。只输出一个 JSON 围栏代码块，块内 JSON 形如 {\\\"answer\\\":\\\"一句话\\\"}。\", \"outputSchema\": { \"type\": \"object\", \"required\": [\"answer\"], \"properties\": { \"answer\": { \"type\": \"string\" } }, \"additionalProperties\": false } } },\n    { \"id\": \"end\", \"type\": \"end\", \"config\": { \"value\": { \"obj\": { \"answer\": \"@nodes.worker.output.answer\" } } } }\n  ],\n  \"edges\": [ { \"from\": \"start\", \"to\": \"worker\" }, { \"from\": \"worker\", \"to\": \"end\" } ]\n}\n注意：上面 worker 的 prompt 已写死具体主题文字；内嵌子计划内不得使用模板占位符（e2e-14 先例）；子计划里不得放 parent 占位符或 human_gate。工具返回 ok=true 时，最终的 answer 取工具返回值的 output.answer。工具返回后立即结束，不分轮汇报。最终回答只包含一个 ```json 围栏代码块（围栏外无文字）：{\"role\":\"risk\",\"subplan_ok\":true,\"answer\":\"子计划给出的答案\"}；若工具返回 ok=false，则输出 {\"role\":\"risk\",\"subplan_ok\":false,\"answer\":\"\"}。",
+        "outputSchema": {
+          "type": "object",
+          "required": ["role", "subplan_ok", "answer"],
+          "properties": {
+            "role": { "type": "string", "enum": ["risk"] },
+            "subplan_ok": { "type": "boolean" },
+            "answer": { "type": "string" }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "id": "join",
+      "type": "session",
+      "title": "汇合（session join）：汇总两条自适应分支",
+      "config": {
+        "prompt": "你是固定主干的汇合节点（join）。请汇总两条并行自适应分支的最终输出：\n收益线：subplan_ok={{nodes.lead-a.output.subplan_ok}}；answer={{nodes.lead-a.output.answer}}\n风险线：subplan_ok={{nodes.lead-b.output.subplan_ok}}；answer={{nodes.lead-b.output.answer}}\n不要调用任何工具。只输出一个 JSON 围栏代码块，块内 JSON 形如 {\"combined\":\"不超过 80 字的综合结论\",\"both_subplans_ok\":true}（both_subplans_ok 仅当两条 subplan_ok 都为 true 时为 true）。",
+        "outputSchema": {
+          "type": "object",
+          "required": ["combined", "both_subplans_ok"],
+          "properties": {
+            "combined": { "type": "string" },
+            "both_subplans_ok": { "type": "boolean" }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "id": "end",
+      "type": "end",
+      "title": "结束（固定主干）",
+      "config": {
+        "value": {
+          "obj": {
+            "combined": "@nodes.join.output.combined",
+            "both_subplans_ok": "@nodes.join.output.both_subplans_ok"
+          }
+        }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "start", "to": "lead-a" },
+    { "from": "start", "to": "lead-b" },
+    { "from": "lead-a", "to": "join" },
+    { "from": "lead-b", "to": "join" },
+    { "from": "join", "to": "end" }
+  ]
+}

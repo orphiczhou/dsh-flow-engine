@@ -1,0 +1,90 @@
+{
+  "id": "ure-e2e-1-linear",
+  "title": "E2E-1 线性流水线：起草要点 → 拆解任务 → 汇总",
+  "variables": {
+    "topic": "给一个 10 人内部团队做「会议纪要自动生成」小工具"
+  },
+  "limits": {
+    "nodeTimeoutMs": 300000,
+    "maxRunMs": 900000,
+    "maxNodes": 8
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "title": "开始"
+    },
+    {
+      "id": "draft",
+      "type": "session",
+      "title": "起草要点",
+      "config": {
+        "prompt": "主题：{{vars.topic}}。\n请给出这个主题最关键的 3 条要点，每条一句话。\n不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"points\": [\"要点1\", \"要点2\", \"要点3\"]}",
+        "agentOptions": {
+          "provider": "zai-coding-cn",
+          "model": "glm-5.3-flash",
+          "reasoningEffort": "low"
+        }
+      }
+    },
+    {
+      "id": "refine",
+      "type": "session",
+      "title": "拆解任务",
+      "config": {
+        "prompt": "上游给出的要点：\n{{nodes.draft.output.points}}\n\n请把每条要点各拆成 1 条可执行任务，并写明负责角色。\n不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"tasks\": [{\"title\": \"任务\", \"owner\": \"角色\"}]}",
+        "agentOptions": {
+          "provider": "zai-coding-cn",
+          "model": "glm-5.3-flash",
+          "reasoningEffort": "low"
+        }
+      }
+    },
+    {
+      "id": "summary",
+      "type": "session",
+      "title": "汇总",
+      "config": {
+        "prompt": "待汇总的任务：\n{{nodes.refine.output.tasks}}\n\n请给方案起一个标题，并指出最主要的风险（1 到 2 条）。\n不要调用任何工具。答案只包含一个 ```json 围栏代码块：开头的 ```json 与结尾的 ``` 各自独占一行，围栏外不要有任何文字，全文只出现这一个代码块。块内是合法 JSON（双引号、无注释、无尾逗号），内容形如：{\"title\": \"方案标题\", \"task_count\": 3, \"risks\": [\"风险\"]}",
+        "agentOptions": {
+          "provider": "zai-coding-cn",
+          "model": "glm-5.3-flash",
+          "reasoningEffort": "low"
+        }
+      }
+    },
+    {
+      "id": "end",
+      "type": "end",
+      "title": "结束",
+      "config": {
+        "value": {
+          "obj": {
+            "title": "@nodes.summary.output.title",
+            "task_count": "@nodes.summary.output.task_count",
+            "risks": "@nodes.summary.output.risks"
+          }
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "to": "draft"
+    },
+    {
+      "from": "draft",
+      "to": "refine"
+    },
+    {
+      "from": "refine",
+      "to": "summary"
+    },
+    {
+      "from": "summary",
+      "to": "end"
+    }
+  ]
+}

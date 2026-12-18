@@ -1,0 +1,73 @@
+{
+  "name": "@local/dsh-flow-engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Declarative flow engine for DSH: every flow node runs as a real DSH session; deterministic DAG scheduling, session-to-session data passing, JSONL journal and resume, exposed as flow_run / flow_status / flow_resume / flow_list host tools.",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "cordis",
+    "flow-engine",
+    "workflow",
+    "dag",
+    "orchestration",
+    "agent",
+    "deepseek-harness"
+  ],
+  "license": "MIT",
+  "author": "orphiczhou",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/orphiczhou/dsh-flow-engine.git"
+  },
+  "bugs": {
+    "url": "https://github.com/orphiczhou/dsh-flow-engine/issues"
+  },
+  "homepage": "https://github.com/orphiczhou/dsh-flow-engine#readme",
+  "engines": {
+    "node": ">=20"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "package.json",
+    "cordis.patch.yml",
+    "icon.svg",
+    "README.md",
+    "LICENSE",
+    "lib",
+    "locale",
+    "skills",
+    "examples",
+    "test",
+    "flow-core/index.js",
+    "flow-core/package.json",
+    "flow-core/README.md",
+    "flow-core/cli.mjs",
+    "flow-core/src",
+    "flow-core/examples",
+    "flow-core/test"
+  ],
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\" \"flow-core/test/*.test.js\""
+  },
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": []
+    }
+  }
+}

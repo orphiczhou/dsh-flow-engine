@@ -1,0 +1,23 @@
+{
+  "id": "e2e-14-adaptive",
+  "version": "1",
+  "variables": { "topic": "用一句话说明节点主导编排的好处" },
+  "limits": { "nodeTimeoutMs": 600000, "maxRunMs": 900000 },
+  "nodes": [
+    { "id": "start", "type": "start", "title": "开始" },
+    {
+      "id": "lead",
+      "type": "session",
+      "title": "负责人：调用 dag_subplan_run 自主编排",
+      "config": {
+        "subplan": { "mode": "adaptive" },
+        "prompt": "你是负责人，主题：{{vars.topic}}。只调用一次 dag_subplan_run 工具（不要调用 read/glob/grep 等其他工具，也不要重试）。传入的 plan 必须是完整 flow DSL 对象（id/title/variables/nodes/edges）：nodes 包含 start（type start）、worker（type session，config.prompt 写死为「请用一句话回答“节点主导编排的好处”，只输出一个 JSON 围栏代码块：{\\\"summary\\\":\\\"...\\\"}」）、end（type end）；edges 为 start→worker、worker→end；不要使用模板占位符。工具返回后立即结束，最终回答只包含一个 ```json 围栏代码块：{\"result\": <工具返回值>}，不要有围栏外文字，不要重复调用工具。"
+      }
+    },
+    { "id": "end", "type": "end", "title": "结束" }
+  ],
+  "edges": [
+    { "from": "start", "to": "lead" },
+    { "from": "lead", "to": "end" }
+  ]
+}

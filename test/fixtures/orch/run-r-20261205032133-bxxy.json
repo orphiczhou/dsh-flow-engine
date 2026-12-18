@@ -1,0 +1,167 @@
+{
+  "schema": "orch-keeper/playbook/v1",
+  "id": "run-r-20261205032133-bxxy",
+  "name": "硬约束-软提示-三步",
+  "pattern": "three-step",
+  "flowId": "three-step.three-step-objective",
+  "nodeCount": 3,
+  "createdAt": "2026-12-05T03:22:34.254Z",
+  "source": {
+    "runId": "R-20261205032133-bxxy",
+    "journalPath": ".dsh-flow\\runs\\R-20261205032133-bxxy.jsonl",
+    "status": "succeeded",
+    "flowHash": null,
+    "stats": {
+      "nodeExecutions": 5,
+      "retries": 0,
+      "durationMs": 52055,
+      "maxObservedConcurrency": 1,
+      "permutationDigest": "sha256:3acf16349ae5424a150f3a5417d4dd04ba8b4c2e15e28675e8ff436df47ee2e8",
+      "permTier": "safe"
+    }
+  },
+  "notes": "MVP 首条真机轨迹固化：three-step 三节点全部 real sub-session 成功",
+  "flow": {
+    "dslVersion": "0.1",
+    "id": "three-step.three-step-objective",
+    "name": "three-step:objective",
+    "vars": {
+      "objective": {
+        "type": "string",
+        "required": true,
+        "description": "目标"
+      }
+    },
+    "limits": {
+      "maxNodes": 12,
+      "maxRunMs": 600000,
+      "maxRetriesTotal": 16,
+      "maxConcurrency": 3
+    },
+    "defaults": {
+      "nodeTimeoutMs": 180000
+    },
+    "nodes": [
+      {
+        "id": "plan",
+        "type": "session",
+        "label": "方案",
+        "input": {
+          "prompt": "你是方案节点。基于 {{vars.objective}} 给出可执行的分步方案：目标、步骤、验收标准。不要调用任何工具，不要执行任务本身。"
+        },
+        "output": {
+          "var": "planOut",
+          "schema": {
+            "type": "object",
+            "required": [
+              "result"
+            ],
+            "properties": {
+              "result": {
+                "type": "string",
+                "description": "本节点的最终产出（简洁、可被下游直接引用）"
+              },
+              "notes": {
+                "type": "string",
+                "description": "可选：要点、假设、风险或下一步提示"
+              }
+            }
+          },
+          "extract": "structured"
+        },
+        "retry": {
+          "maxAttempts": 2,
+          "on": [
+            "E_OUTPUT_INVALID",
+            "E_TIMEOUT"
+          ]
+        }
+      },
+      {
+        "id": "execute",
+        "type": "session",
+        "label": "执行",
+        "input": {
+          "prompt": "你是执行节点。按上游方案执行 {{vars.objective}}。\n方案：{{nodes.plan.output}}\n只输出结果与关键过程，不要调用工具。"
+        },
+        "output": {
+          "var": "executeOut",
+          "schema": {
+            "type": "object",
+            "required": [
+              "result"
+            ],
+            "properties": {
+              "result": {
+                "type": "string",
+                "description": "本节点的最终产出（简洁、可被下游直接引用）"
+              },
+              "notes": {
+                "type": "string",
+                "description": "可选：要点、假设、风险或下一步提示"
+              }
+            }
+          },
+          "extract": "structured"
+        },
+        "retry": {
+          "maxAttempts": 2,
+          "on": [
+            "E_OUTPUT_INVALID",
+            "E_TIMEOUT"
+          ]
+        }
+      },
+      {
+        "id": "verify",
+        "type": "session",
+        "label": "校验",
+        "input": {
+          "prompt": "你是校验节点。核对执行结果是否满足目标与验收标准，指出缺口。\n目标：{{vars.objective}}\n执行结果：{{nodes.execute.output}}\n不要调用工具。"
+        },
+        "output": {
+          "var": "verifyOut",
+          "schema": {
+            "type": "object",
+            "required": [
+              "result"
+            ],
+            "properties": {
+              "result": {
+                "type": "string",
+                "description": "本节点的最终产出（简洁、可被下游直接引用）"
+              },
+              "notes": {
+                "type": "string",
+                "description": "可选：要点、假设、风险或下一步提示"
+              }
+            }
+          },
+          "extract": "structured"
+        },
+        "retry": {
+          "maxAttempts": 2,
+          "on": [
+            "E_OUTPUT_INVALID",
+            "E_TIMEOUT"
+          ]
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "plan",
+        "to": "execute"
+      },
+      {
+        "from": "execute",
+        "to": "verify"
+      }
+    ],
+    "outputs": {
+      "final": {
+        "var": "nodes.verify.output"
+      }
+    }
+  }
+}

@@ -1,0 +1,20 @@
+# @local/dsh-flow-engine — bundle patch
+#
+# 插入 Host 插件行：id 全局唯一（dsh-flow-engine）。
+# config 原样进入 index.js 的 apply(ctx, config)（本插件不导出 Config，
+# 采用手写契约 + 装载期校验；见 README「配置项」）。
+#
+# storageDir：缺省解析为 <DSH_PROFILE_DIR>/flow-engine-data（树引擎同款；
+# 不污染用户工作区）。要改目录就在本行加 storageDir: '<绝对路径>'。
+#
+# engine：auto = 优先加载 flow-core（若存在且形状匹配），否则回退 builtin。
+# 要强制某一引擎可改为 builtin / flow-core（flow-core 缺失时工具返回 E_ENGINE_UNAVAILABLE）。
+- insert:
+    - id: dsh-flow-engine
+      name: '@local/dsh-flow-engine'
+      config:
+        engine: flow-core
+        subagentProvider: spawn
+        nodeTimeoutMs: 1200000
+        maxNodes: 64
+        maxRunMs: 14400000
